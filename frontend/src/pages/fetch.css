@@ -19,14 +19,14 @@
 .fetch-bar i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 2px; animation: indeterminate 1.3s ease-in-out infinite; }
 .fetch-go { margin-top: 22px; min-height: 40px; }
 
-.fetch-log { border-radius: var(--r-card); background: #1b1f24; color: #e6e9ed; }
-.fetch-log-title { padding: 12px 16px; font-size: 14px; font-weight: 650; border-bottom: 1px solid #343a42; }
+.fetch-log { border-radius: var(--r-card); background: var(--console-bg); color: var(--console-ink); border: 1px solid var(--console-line); }
+.fetch-log-title { padding: 12px 16px; font-size: 14px; font-weight: 650; border-bottom: 1px solid var(--console-line); }
 .fetch-log-body { max-height: 460px; min-height: 240px; overflow-y: auto; padding: 12px 18px 16px; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; }
 .fetch-log-body p { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
-.fetch-log-body time { color: #9aa3ad; }
-.fetch-log-body .log-success { color: #9fe0b5; }
-.fetch-log-body .log-error { color: #ffb4ae; }
-.fetch-log-empty { display: block !important; font-family: var(--font); font-size: 14px; color: #9aa3ad; }
+.fetch-log-body time { color: var(--console-muted); }
+.fetch-log-body .log-success { color: var(--console-ok); }
+.fetch-log-body .log-error { color: var(--console-bad); }
+.fetch-log-empty { display: block !important; font-family: var(--font); font-size: 14px; color: var(--console-muted); }
 
 @media (max-width: 960px) {
   .fetch-layout { grid-template-columns: minmax(0, 1fr); }

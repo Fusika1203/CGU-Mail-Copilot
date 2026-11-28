@@ -223,6 +223,15 @@ A cool, near-colorless neutral ramp with one Outlook-family blue and a strictly 
 
 **The Shape-Plus-Color Rule.** Priority is never color alone: High is a filled square, Medium a filled circle, Low a hollow ring, and the labelled form adds the word.
 
+### Themes: Light, Dark, System
+The student picks Light, Dark or System with the labelled Appearance switch at the top of Settings. The choice is stored per device in `localStorage` (`cgu_theme`), and an inline script in `index.html` applies it before first paint so the page never flashes. System sets no `data-theme` and follows `prefers-color-scheme`. Light and Dark set `data-theme` on `<html>`. Both themes use the same role tokens; only their values change (`:root[data-theme='dark']` and the matching `prefers-color-scheme: dark` block in `index.css`).
+
+- **Dark neutrals:** canvas `#141619`, surface `#1c1f23`, surface-2 `#212429`, surface-3 `#2a2e34`, lines `#31363d` / `#40464f`, ink `#e9ebee` / `#c3c8cf` / `#9aa1ab`.
+- **Accent split:** `--accent` (`#4ea4f2` in dark) is for text, rings and links. `--accent-fill` (`#1d74c7` in dark, `#0f6cbd` in light) is for primary buttons and count badges, so white text keeps its contrast.
+- **Status colors lift in dark:** High `#e5484d`, Medium `#e0a33a`, done `#46b37f`. Their soft fills become deep tints (`#3a1b1e`, `#372a13`, `#16302a`).
+- **Native controls follow the theme:** `color-scheme` is set per theme, so scrollbars, checkboxes and date pickers match.
+- **No raw colors in components:** every tone (callout lines, focus ring, selection, console log) is a token with a light and a dark value.
+
 ## Typography
 
 **Display Font:** none; the system has no display tier.

@@ -7,7 +7,6 @@
 .digest-any { font-weight: 500; color: var(--ink-3); }
 .digest-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .digest-chips .chip { min-height: 34px; }
-.digest-chips .chip[aria-pressed='true'] .seal-low { background: var(--accent); border-color: #fff; }
 .digest-clear { margin-top: 6px; padding-left: 4px; }
 .digest-go { margin-top: 24px; min-height: 48px; font-size: 15.5px; }
 

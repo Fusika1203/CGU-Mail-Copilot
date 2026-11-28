@@ -11,8 +11,8 @@
 .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
 .search .input { padding-left: 33px; background: var(--surface-2); }
 .search .input:focus-visible { background: var(--surface); }
-.btn.is-active { border-color: #a9cbee; background: var(--accent-soft); color: var(--accent-ink); }
-.filter-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11.5px; display: grid; place-items: center; }
+.btn.is-active { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.filter-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-fill); color: var(--on-accent); font-size: 11.5px; display: grid; place-items: center; }
 .list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 10px; padding: 12px; border-radius: var(--r-card); background: var(--surface-2); border: 1px solid var(--line); }
 .list-filters .select { width: auto; min-width: 140px; }
 .list-filters .seg { background: var(--surface-3); }
@@ -42,7 +42,7 @@
   transition: background 100ms ease-out;
 }
 .row:hover { background: var(--surface-2); }
-.row[aria-current='true'] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px #c6dcf3; }
+.row[aria-current='true'] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .row:focus-visible { outline-offset: -2px; }
 .row-mark { padding-top: 3px; }
 .row-main { display: grid; gap: 2px; min-width: 0; }
@@ -85,7 +85,7 @@
 .reader { max-width: 860px; margin: 0 auto; padding: 0 0 40px; animation: rise 200ms var(--ease-out) both; }
 .reader-bar {
   position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 28px;
-  background: rgba(245, 246, 248, 0.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+  background: var(--bar-bg); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
 }
 .reader-bar-end { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
 .reader-done { display: inline-flex; align-items: center; gap: 8px; }
@@ -116,7 +116,7 @@
 .deadline-all { list-style: none; display: grid; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
 .deadline.is-soon > svg { color: var(--medium-ink); }
 .deadline.is-soon .deadline-rel { background: var(--medium-soft); color: var(--medium-ink); }
-.deadline.is-overdue { border-color: #f3c5ca; background: var(--high-soft); }
+.deadline.is-overdue { border-color: var(--danger-line); background: var(--high-soft); }
 .deadline.is-overdue > svg, .deadline.is-overdue .deadline-label { color: var(--high-ink); }
 .deadline.is-overdue .deadline-rel { background: var(--high); color: #fff; }
 

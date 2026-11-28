@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Tab, Filters, Email, Priority, EmailType, Attachment } from './types';
 import AppNav from './components/AppNav';
+import { useThemePref } from './lib/theme';
 import InboxPage from './pages/InboxPage';
 import AskAIPage from './pages/AskAIPage';
 import DigestPage from './pages/DigestPage';
@@ -71,6 +72,7 @@ function toEmail(raw: any): Email {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('inbox');
+  const [themePref, setThemePref] = useThemePref();
   const [filters, setFilters] = useState<Filters>({
     keyword: '',
     priority: 'All Priorities',
@@ -229,7 +231,8 @@ export default function App() {
             apiKeyConfigured={settingsEnv?.status.api_key_configured ?? null} />
         </div>
         <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
-          <SettingsPage envelope={settingsEnv} loadError={settingsError} onSave={saveSettings} onReload={loadSettings} />
+          <SettingsPage envelope={settingsEnv} loadError={settingsError} onSave={saveSettings} onReload={loadSettings}
+            themePref={themePref} onThemeChange={setThemePref} />
         </div>
       </main>
     </div>
