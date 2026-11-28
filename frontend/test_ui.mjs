@@ -262,6 +262,26 @@ const t8 = await text();
 check(t8.includes('Student profile') && t8.includes('Prompts') && t8.includes('Connection'), 'Settings sections listed');
 check(t8.includes('All changes saved') || t8.includes('unsaved'), 'Save bar visible');
 
+// ─── 8b. Appearance ────────────────────────────────────────────────────────────
+console.log('\n[8b] APPEARANCE');
+check(await page.$('.nav .theme-switch') === null, 'No theme switch in the sidebar');
+await clickButton('Dark', '.settings-appearance');
+check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'Dark sets data-theme="dark"');
+const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+await page.reload({ waitUntil: 'networkidle0' });
+check(await page.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'Dark choice survives a reload');
+await clickButton('Settings', '.nav');
+await clickButton('Light', '.settings-appearance');
+await sleep(200);
+const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+check(darkBg !== lightBg, 'Light and dark use different backgrounds', `${darkBg} vs ${lightBg}`);
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+await clickButton('System', '.settings-appearance');
+await sleep(200);
+const sysBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+check(await page.evaluate(() => !document.documentElement.hasAttribute('data-theme')) && sysBg === darkBg, 'System follows the OS dark setting');
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+
 // ─── 9. Phone ──────────────────────────────────────────────────────────────────
 console.log('\n[9] PHONE');
 await page.setViewport({ width: 390, height: 844 });
