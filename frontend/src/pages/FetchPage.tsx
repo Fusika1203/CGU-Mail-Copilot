@@ -1,74 +1,72 @@
-import { useState, useRef } from 'react';
+import { useRef, useState } from 'react';
+import { CheckCircle2, CircleAlert, CloudDownload, Loader2, XCircle } from 'lucide-react';
 import type { AppSettings } from '../lib/settings';
 import { useDefaultState } from '../lib/useDefaultState';
-import { CloudDownload, AlertTriangle, Terminal, CheckCircle, XCircle, Loader2 } from 'lucide-react';
+import './fetch.css';
 
 interface FetchPageProps {
   onFetchComplete?: () => void;
   /** Starting values from Settings. */
   defaults: AppSettings['fetch'];
+  /** From /api/settings status; null while unknown. */
+  outlookAvailable: boolean | null;
+  apiKeyConfigured: boolean | null;
 }
 
-export default function FetchPage({ onFetchComplete, defaults }: FetchPageProps) {
+type Log = { type: 'info' | 'success' | 'error'; msg: string; at: string };
+const stamp = () => new Date().toTimeString().slice(0, 8);
+
+export default function FetchPage({ onFetchComplete, defaults, outlookAvailable, apiKeyConfigured }: FetchPageProps) {
   const [scanLimit, setScanLimit] = useDefaultState(defaults.scan_limit);
   const [maxSummarize, setMaxSummarize] = useDefaultState(defaults.max_to_process);
   const [cguOnly, setCguOnly] = useDefaultState(defaults.cgu_only);
   const [confirmed, setConfirmed] = useState(false);
-  const [logs, setLogs] = useState<{ type: 'info' | 'success' | 'error'; msg: string }[]>([]);
+  const [logs, setLogs] = useState<Log[]>([]);
   const [fetching, setFetching] = useState(false);
   const [report, setReport] = useState<{ successful: number; failed: number } | null>(null);
+  const [counts, setCounts] = useState({ ok: 0, failed: 0 });
 
   const successRef = useRef(0);
   const failRef = useRef(0);
+  const push = (type: Log['type'], msg: string) => setLogs(prev => [...prev, { type, msg, at: stamp() }]);
 
   const handleFetch = async () => {
     if (!confirmed) return;
     setFetching(true);
     setReport(null);
-    setLogs([{ type: 'info', msg: 'Connecting to backend...' }]);
+    setLogs([{ type: 'info', msg: 'Connecting to backend…', at: stamp() }]);
     successRef.current = 0;
     failRef.current = 0;
+    setCounts({ ok: 0, failed: 0 });
 
     try {
       const res = await fetch('/api/fetch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scan_limit: scanLimit,
-          max_to_process: maxSummarize,
-          cgu_only: cguOnly,
-        }),
+        body: JSON.stringify({ scan_limit: scanLimit, max_to_process: maxSummarize, cgu_only: cguOnly }),
       });
-
-      if (!res.ok) {
-        const err = await res.text();
-        setLogs(prev => [...prev, { type: 'error', msg: `Backend error: ${err}` }]);
-        return;
-      }
-
+      if (!res.ok) { push('error', `Backend error: ${await res.text()}`); return; }
       if (!res.body) throw new Error('No response body from server');
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
-
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
-
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed.startsWith('data: ')) continue;
           try {
             const event = JSON.parse(trimmed.slice(6)) as { type: string; message: string; progress: number | null };
-            const logType: 'info' | 'success' | 'error' =
-              event.type === 'error' ? 'error' : event.type === 'success' || event.type === 'done' ? 'success' : 'info';
+            const logType: Log['type'] = event.type === 'error' ? 'error' : event.type === 'success' || event.type === 'done' ? 'success' : 'info';
             if (event.type === 'success') successRef.current++;
             if (event.type === 'error') failRef.current++;
-            setLogs(prev => [...prev, { type: logType, msg: event.message }]);
+            setCounts({ ok: successRef.current, failed: failRef.current });
+            push(logType, event.message);
             if (event.type === 'done') {
               setReport({ successful: successRef.current, failed: failRef.current });
               onFetchComplete?.();
@@ -79,136 +77,108 @@ export default function FetchPage({ onFetchComplete, defaults }: FetchPageProps)
         }
       }
     } catch (err) {
-      setLogs(prev => [...prev, { type: 'error', msg: `Connection failed: ${err}` }]);
+      push('error', `Connection failed: ${err}`);
     } finally {
-      // Always clear the "fetching" state once the stream ends, even if the
-      // backend closed the connection without sending a "done" event (e.g. an
-      // unexpected crash) — otherwise the UI would stay stuck on "Fetching…" forever.
+      // Clear "fetching" even if the stream ended without a "done" event.
       setFetching(false);
     }
   };
 
+  const clamp = (v: string, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : lo; };
+
   return (
-    <div style={{ padding: 28 }}>
-      <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: 25, fontWeight: 800, color: '#1a1a2e', margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <CloudDownload size={20} color="#667eea" /> Sync Incoming Emails
-        </h2>
-        <p style={{ color: '#9ca3af', fontSize: 13 }}>Bridge your CGU email inbox directly with the AI copilot directory, scanning unread messages and processing multilingual summaries on the fly.</p>
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Fetch mail</h1>
+          <p className="page-lede">Reads your newest messages from Outlook, skips anything already saved (forwards included), and turns each new one into an action card in your inbox.</p>
+        </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 300px', gap: 20 }}>
-        {/* Left form */}
-        <div style={{ background: 'white', borderRadius: 14, border: '1px solid #e8eaf0', padding: 24, boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-          {/* Inputs row */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20, marginBottom: 20 }}>
+      <div className="fetch-layout">
+        <section className="surface surface-pad fetch-form" aria-label="Fetch settings">
+          <h2 className="surface-title">Before you start</h2>
+          <ul className="readiness">
+            <li className={outlookAvailable ? 'is-ok' : outlookAvailable === false ? 'is-bad' : ''}>
+              {outlookAvailable ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
+              <span>
+                <strong>Outlook desktop is open and signed in</strong>
+                {outlookAvailable === false && <small>Not detected on this computer. Fetching needs Windows with Outlook; the inbox still works from saved emails.</small>}
+              </span>
+            </li>
+            <li className={apiKeyConfigured ? 'is-ok' : apiKeyConfigured === false ? 'is-bad' : ''}>
+              {apiKeyConfigured ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
+              <span>
+                <strong>CGU AIR key is set</strong>
+                {apiKeyConfigured === false && <small>Add <code>CGU_API_KEY</code> to the <code>.env</code> file, then restart the backend.</small>}
+              </span>
+            </li>
+          </ul>
+
+          <hr className="rule" />
+
+          <div className="fetch-fields">
             <div>
-              <label style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', letterSpacing: '0.08em', display: 'block', marginBottom: 6 }}>RECENT EMAILS TO SCAN</label>
-              <input type="number" value={scanLimit} onChange={e => { const n = Number(e.target.value); setScanLimit(Number.isFinite(n) ? Math.min(100, Math.max(5, n)) : 5); }} min={5} max={100}
-                style={{ width: '100%', padding: '10px 12px', border: '1px solid #e8eaf0', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#1a1a2e', outline: 'none' }} />
-              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>Scans newest mail server folders</div>
+              <label className="label" htmlFor="scan-limit">Recent emails to scan</label>
+              <input id="scan-limit" className="input num" type="number" min={5} max={100} value={scanLimit}
+                onChange={e => setScanLimit(clamp(e.target.value, 5, 100))} />
+              <p className="hint">5 to 100, newest first.</p>
             </div>
             <div>
-              <label style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', letterSpacing: '0.08em', display: 'block', marginBottom: 6 }}>MAX NEW TO SUMMARIZE</label>
-              <input type="number" value={maxSummarize} onChange={e => { const n = Number(e.target.value); setMaxSummarize(Number.isFinite(n) ? Math.min(50, Math.max(1, n)) : 1); }} min={1} max={50}
-                style={{ width: '100%', padding: '10px 12px', border: '1px solid #e8eaf0', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#1a1a2e', outline: 'none' }} />
-              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 4 }}>Restricts concurrent API usage</div>
+              <label className="label" htmlFor="max-new">New emails to summarize</label>
+              <input id="max-new" className="input num" type="number" min={1} max={50} value={maxSummarize}
+                onChange={e => setMaxSummarize(clamp(e.target.value, 1, 50))} />
+              <p className="hint">Each one costs about 1 CGU AIR call; scanned PDFs about 2.</p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 10, letterSpacing: '0.06em', color: '#374151', fontWeight: 700 }}>
-                <input type="checkbox" checked={cguOnly} onChange={e => setCguOnly(e.target.checked)} style={{ width: 16, height: 16, accentColor: '#667eea' }} />
-                CGU DOMAINS ONLY
+          </div>
+          <label className="check" style={{ marginTop: 16 }}>
+            <input type="checkbox" checked={cguOnly} onChange={e => setCguOnly(e.target.checked)} />
+            <span>Only emails from CGU addresses</span>
+          </label>
+
+          <div className="callout callout-warn" style={{ marginTop: 20 }}>
+            <CircleAlert size={18} aria-hidden="true" />
+            <div>
+              <label className="check">
+                <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
+                <span>I understand this uses my CGU AIR quota for up to <strong className="num">{maxSummarize}</strong> new {maxSummarize === 1 ? 'email' : 'emails'}.</span>
               </label>
             </div>
           </div>
 
-          {/* Outlook reminder */}
-          <div style={{ background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: 10, padding: '12px 16px', marginBottom: 12, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-            <AlertTriangle size={15} color="#2563eb" style={{ marginTop: 1, flexShrink: 0 }} />
-            <div style={{ fontSize: 12, color: '#1e40af', lineHeight: 1.5 }}>
-              <span style={{ fontWeight: 700 }}>Reminder:</span> Please make sure Microsoft Outlook is open and signed in before starting the fetch. The copilot reads your inbox via the Outlook desktop app.
-            </div>
-          </div>
-
-          {/* API notice */}
-          <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 16px', marginBottom: 20, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-            <AlertTriangle size={15} color="#d97706" style={{ marginTop: 1, flexShrink: 0 }} />
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#92400e', marginBottom: 3 }}>API Gateway Notice</div>
-              <div style={{ fontSize: 12, color: '#b45309', lineHeight: 1.5 }}>
-                Synchronizing or summarizing university documents requires calling the CGU AIR API systems. Standard tokens apply based on your local key allocations. Each email uses ~1 API call (image PDFs may use 2).
-              </div>
-            </div>
-          </div>
-
-          {/* Confirmation */}
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', marginBottom: 20, padding: '12px 14px', background: '#f8f9fc', borderRadius: 10, border: '1px solid #e8eaf0' }}>
-            <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} style={{ width: 16, height: 16, marginTop: 1, accentColor: '#667eea' }} />
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Confirmation Checkbox</div>
-              <div style={{ fontSize: 12, color: '#667eea', marginTop: 2 }}>I understand this command may invoke the CGU AIR API to digest new unparsed mail files.</div>
-            </div>
-          </label>
-
-          {/* Processing indicator — animated spinner + indeterminate bar */}
           {fetching && (
-            <div style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <Loader2 size={16} color="#2563eb" style={{ animation: 'spin 1s linear infinite' }} />
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#2563eb' }}>
-                  Processing… ({successRef.current} done{failRef.current ? `, ${failRef.current} failed` : ''})
-                </span>
+            <div className="fetch-progress" role="status">
+              <div className="fetch-progress-line"><Loader2 size={17} className="spin" aria-hidden="true" />
+                <span className="num">Working… {counts.ok} saved{counts.failed ? `, ${counts.failed} failed` : ''}</span>
               </div>
-              <div style={{ position: 'relative', height: 4, background: '#e8eaf0', borderRadius: 3, overflow: 'hidden' }}>
-                <div style={{ position: 'absolute', top: 0, bottom: 0, background: 'linear-gradient(90deg,#3b82f6,#2563eb)', borderRadius: 3, animation: 'indeterminate 1.3s ease-in-out infinite' }} />
-              </div>
-              <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 6 }}>
-                This may take a while for emails with attachments. You can switch tabs; the fetch keeps running.
-              </div>
+              <div className="fetch-bar"><i /></div>
+              <p className="hint">Emails with attachments take longer. You can switch tabs; the fetch keeps going.</p>
             </div>
           )}
 
-          {/* Result */}
           {report && (
-            <div style={{ marginBottom: 16, padding: '12px 16px', background: report.failed === 0 ? '#f0fff4' : '#fff5f5', border: `1px solid ${report.failed === 0 ? '#c6f6d5' : '#fed7d7'}`, borderRadius: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
-              {report.failed === 0
-                ? <CheckCircle size={16} color="#00b894" />
-                : <XCircle size={16} color="#ff4b4b" />}
-              <span style={{ fontSize: 13, fontWeight: 600, color: report.failed === 0 ? '#276749' : '#c53030' }}>
-                {report.successful} emails processed successfully, {report.failed} failed.
-              </span>
+            <div className={`callout ${report.failed === 0 ? 'callout-ok' : 'callout-danger'}`} style={{ marginTop: 18 }} role="status">
+              {report.failed === 0 ? <CheckCircle2 size={18} aria-hidden="true" /> : <XCircle size={18} aria-hidden="true" />}
+              <span className="num"><strong>{report.successful} new {report.successful === 1 ? 'email' : 'emails'} added to your inbox</strong>{report.failed > 0 ? `, ${report.failed} failed. See the log for details.` : '.'}</span>
             </div>
           )}
 
-          {/* Fetch button */}
-          <button
-            onClick={handleFetch}
-            disabled={!confirmed || fetching}
-            style={{ width: '100%', padding: '13px', background: confirmed && !fetching ? 'linear-gradient(135deg,#667eea,#764ba2)' : '#e8eaf0', color: confirmed && !fetching ? 'white' : '#9ca3af', border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: confirmed && !fetching ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, boxShadow: confirmed && !fetching ? '0 4px 14px rgba(102,126,234,0.4)' : 'none', transition: 'all 0.2s' }}
-          >
-            <CloudDownload size={16} />
-            {fetching ? 'Fetching emails...' : 'Fetch new emails and update dashboard'}
+          <button type="button" className="btn btn-primary btn-block fetch-go" onClick={() => void handleFetch()} disabled={!confirmed || fetching}>
+            {fetching ? <><Loader2 size={18} className="spin" aria-hidden="true" /> Fetching…</> : <><CloudDownload size={18} aria-hidden="true" /> Fetch and summarize new mail</>}
           </button>
-        </div>
+          {!confirmed && !fetching && <p className="hint" style={{ textAlign: 'center' }}>Tick the quota box above to enable fetching.</p>}
+        </section>
 
-        {/* Right — logs terminal */}
-        <div style={{ background: '#1a1a2e', borderRadius: 14, padding: 20, fontFamily: 'monospace' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-            <Terminal size={14} color="#a78bfa" />
-            <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', letterSpacing: '0.08em' }}>LIVE SYNCHRONIZATION LOGS</span>
+        <section className="fetch-log" aria-label="Live log">
+          <h2 className="fetch-log-title">Live log</h2>
+          <div className="fetch-log-body" aria-live="polite">
+            {logs.length === 0
+              ? <p className="fetch-log-empty">Progress appears here line by line once a fetch starts.</p>
+              : logs.map((l, i) => (
+                <p key={i} className={`log-${l.type}`}><time className="num">{l.at}</time>{l.msg}</p>
+              ))}
           </div>
-          <div style={{ minHeight: 200, maxHeight: 320, overflowY: 'auto' }}>
-            {logs.length === 0 ? (
-              <div style={{ color: 'rgba(255,255,255,0.25)', fontSize: 11 }}>Logs are currently empty. Await sync activation...</div>
-            ) : (
-              logs.map((log, i) => (
-                <div key={i} style={{ fontSize: 11, lineHeight: 1.8, color: log.type === 'success' ? '#00b894' : log.type === 'error' ? '#ff4b4b' : 'rgba(255,255,255,0.65)' }}>
-                  <span style={{ color: 'rgba(255,255,255,0.25)', marginRight: 8 }}>&gt;</span>{log.msg}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        </section>
       </div>
     </div>
   );

@@ -38,3 +38,7 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/settings.local.json
+
+# Impeccable local review captures and decision-page logs
+.impeccable/review/
+.impeccable/questions/

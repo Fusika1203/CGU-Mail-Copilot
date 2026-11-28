@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: CGU Mail Copilot",
+  "extensions": {
+    "colorMeta": {
+      "canvas": { "role": "neutral", "displayName": "Canvas", "canonical": "oklch(97.3% 0.003 264.5)", "tonalRamp": ["#0b0b0c", "#242425", "#3f4041", "#5d5e5f", "#7f8082", "#a4a4a6", "#c9cacc", "#eeeeef"] },
+      "surface": { "role": "neutral", "displayName": "Surface", "canonical": "oklch(100% 0 0)", "tonalRamp": ["#0b0b0b", "#242424", "#404040", "#5d5d5d", "#808080", "#a4a4a4", "#cacaca", "#eeeeee"] },
+      "surface-2": { "role": "neutral", "displayName": "Sidebar Gray", "canonical": "oklch(97.9% 0.003 264.5)", "tonalRamp": ["#0b0b0c", "#242425", "#3f4041", "#5d5e5f", "#7f8082", "#a4a4a6", "#c9cacc", "#eeeeef"] },
+      "surface-3": { "role": "neutral", "displayName": "Well Gray", "canonical": "oklch(95.4% 0.005 258.3)", "tonalRamp": ["#0b0b0c", "#232425", "#3e4042", "#5c5e60", "#7e8083", "#a3a5a7", "#c9cbcd", "#edeef0"] },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "oklch(92.4% 0.006 255.5)", "tonalRamp": ["#0a0b0c", "#232426", "#3e4043", "#5b5e61", "#7e8084", "#a2a5a9", "#c8cbcf", "#edeef1"] },
+      "line-strong": { "role": "neutral", "displayName": "Control Edge", "canonical": "oklch(86.8% 0.010 252.8)", "tonalRamp": ["#0a0b0d", "#222426", "#3c4045", "#5a5e63", "#7c8186", "#a0a5ab", "#c6cbd1", "#eceff2"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "oklch(23.7% 0.011 254.1)", "tonalRamp": ["#0a0b0e", "#222427", "#3c4046", "#595e64", "#7c8187", "#a0a5ac", "#c6cbd2", "#eceff2"] },
+      "ink-2": { "role": "neutral", "displayName": "Ink 2", "canonical": "oklch(40.0% 0.019 260.7)", "tonalRamp": ["#090b0f", "#212429", "#3a404a", "#585e68", "#7a818c", "#9ea5b1", "#c4cbd7", "#ebeff5"] },
+      "ink-3": { "role": "neutral", "displayName": "Ink 3", "canonical": "oklch(52.1% 0.020 256.3)", "tonalRamp": ["#090b0f", "#212429", "#39404a", "#565e69", "#79818c", "#9da5b1", "#c2cbd8", "#eaeff5"] },
+      "accent": { "role": "primary", "displayName": "Mail Blue", "canonical": "oklch(52.6% 0.149 251.6)", "tonalRamp": ["#000927", "#042544", "#003e86", "#045fa9", "#3783d0", "#5da9f9", "#83d0ff", "#cdf3ff"] },
+      "accent-hover": { "role": "primary", "displayName": "Pressed Blue", "canonical": "oklch(47.1% 0.134 251.9)", "tonalRamp": ["#000a26", "#062543", "#003e83", "#115fa6", "#3c83cd", "#61a9f6", "#87d0ff", "#cff2ff"] },
+      "accent-soft": { "role": "primary", "displayName": "Selection Wash", "canonical": "oklch(95.4% 0.017 250.8)", "tonalRamp": ["#090b0f", "#212428", "#394148", "#575e67", "#79818a", "#9da6af", "#c3ccd5", "#eaeff4"] },
+      "accent-ink": { "role": "primary", "displayName": "Blue Ink", "canonical": "oklch(42.2% 0.116 251.0)", "tonalRamp": ["#000b22", "#0b253f", "#00407a", "#21609c", "#4784c3", "#6ba9eb", "#90d0ff", "#d3f2ff"] },
+      "high": { "role": "secondary", "displayName": "Overdue Red", "canonical": "oklch(52.3% 0.206 25.8)", "tonalRamp": ["#210000", "#401311", "#790d12", "#9d3531", "#c65a53", "#f07f76", "#ffa59a", "#ffddd6"] },
+      "high-ink": { "role": "secondary", "displayName": "Red Ink", "canonical": "oklch(45.1% 0.176 25.4)", "tonalRamp": ["#210000", "#401311", "#790d13", "#9d3532", "#c65a53", "#f07f77", "#ffa59b", "#ffddd7"] },
+      "high-soft": { "role": "secondary", "displayName": "Red Wash", "canonical": "oklch(95.7% 0.019 9.3)", "tonalRamp": ["#0f0a0a", "#282223", "#493c3e", "#68595b", "#8b7c7e", "#b0a0a2", "#d6c6c8", "#f5eced"] },
+      "medium": { "role": "secondary", "displayName": "Due-Soon Amber", "canonical": "oklch(69.5% 0.150 70.8)", "tonalRamp": ["#1c0300", "#381c00", "#6b2b00", "#8d4b00", "#b36f00", "#db942d", "#ffba5a", "#ffe7bc"] },
+      "medium-ink": { "role": "secondary", "displayName": "Amber Ink", "canonical": "oklch(50.4% 0.108 71.5)", "tonalRamp": ["#180600", "#341f01", "#623200", "#835100", "#a8742c", "#cf9953", "#f7bf79", "#ffe9c8"] },
+      "medium-soft": { "role": "secondary", "displayName": "Amber Wash", "canonical": "oklch(96.9% 0.034 86.3)", "tonalRamp": ["#0e0b04", "#28241b", "#483f2b", "#665d48", "#897f6a", "#aea48d", "#d4cab2", "#f3eee2"] },
+      "low": { "role": "neutral", "displayName": "Low Gray", "canonical": "oklch(65.7% 0.018 254.0)", "tonalRamp": ["#090b0f", "#212428", "#394049", "#575e68", "#79818b", "#9da5b0", "#c3cbd6", "#eaeff4"] },
+      "ok": { "role": "tertiary", "displayName": "Done Green", "canonical": "oklch(51.5% 0.110 156.8)", "tonalRamp": ["#001103", "#062c19", "#005026", "#0d6f43", "#3e9465", "#65b988", "#8be0ad", "#d1fae0"] },
+      "ok-soft": { "role": "tertiary", "displayName": "Done Wash", "canonical": "oklch(95.5% 0.017 159.1)", "tonalRamp": ["#080c0a", "#212522", "#38433c", "#56615a", "#78847c", "#9ca8a1", "#c2cec6", "#eaf0ec"] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Page titles and the action-card subject." },
+      "title": { "displayName": "Title", "purpose": "Pane titles and Ask AI / Digest section titles." },
+      "title-sm": { "displayName": "Title Small", "purpose": "Card titles and settings section heads." },
+      "body": { "displayName": "Body", "purpose": "Base text, inputs, row subjects at 600." },
+      "body-reading": { "displayName": "Body Reading", "purpose": "Rendered AI answers and digest prose, max 72ch." },
+      "label": { "displayName": "Label", "purpose": "Form labels, row sender, fact terms, chips, segmented buttons." },
+      "caption": { "displayName": "Caption", "purpose": "Badges, counts, citation pins; tabular figures." },
+      "mono": { "displayName": "Mono", "purpose": "Fetch log, prompt variables, inline code." }
+    },
+    "shadows": [
+      { "name": "shadow-sm", "value": "0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.05)", "purpose": "Selected segment in a segmented control; a raised callout card." },
+      { "name": "shadow-md", "value": "0 4px 12px -2px rgba(16, 24, 40, 0.1), 0 2px 4px -2px rgba(16, 24, 40, 0.06)", "purpose": "Reserved for menus and popovers; unused in the shipped build." },
+      { "name": "shadow-pop", "value": "0 12px 32px -8px rgba(16, 24, 40, 0.22), 0 4px 8px -4px rgba(16, 24, 40, 0.08)", "purpose": "Reserved for dialogs; unused in the shipped build." },
+      { "name": "focus-ring-field", "value": "0 0 0 3px rgba(15, 108, 189, 0.18)", "purpose": "Focus ring on inputs, selects and textareas together with an accent border." },
+      { "name": "row-selected", "value": "inset 0 0 0 1px #c6dcf3", "purpose": "Inset ring on the selected mail list row." }
+    ],
+    "motion": [
+      { "name": "hover", "value": "120ms ease-out", "purpose": "Background, border and color changes on controls, rows and nav." },
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Entrance easing for the reader rise and answer cards." },
+      { "name": "rise", "value": "200ms, translateY(6px) to none, fade in", "purpose": "Action card entrance when a row is selected." },
+      { "name": "card-up", "value": "260ms, translateY(12px) to none, fade in", "purpose": "Ask AI answer and Digest bulletin entrance." },
+      { "name": "reduced-motion", "value": "all durations 0.01ms", "purpose": "prefers-reduced-motion collapses every animation and transition." }
+    ],
+    "breakpoints": [
+      { "name": "split-narrow", "value": "1180px" },
+      { "name": "two-column", "value": "1099px" },
+      { "name": "list-or-reader", "value": "960px" },
+      { "name": "tab-bar", "value": "860px" },
+      { "name": "phone", "value": "640px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action per view: Mark as done, Ask, Generate digest, Save.",
+      "html": "<button class=\"ds-btn ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg>Mark as done</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: 6px; border: 1px solid #cfd4da; background: #ffffff; color: #1b1f24; font: 600 14px/1 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; white-space: nowrap; transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; } .ds-btn:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; } .ds-btn-primary { background: #0f6cbd; border-color: #0f6cbd; color: #fff; } .ds-btn-primary:hover { background: #0c5ca3; border-color: #0c5ca3; } .ds-btn-primary:active { background: #0b4f8a; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default bordered button for secondary actions such as Filter.",
+      "html": "<button class=\"ds-btn2\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M3 6h18M7 12h10M10 18h4\"/></svg>Filter</button>",
+      "css": ".ds-btn2 { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: 6px; border: 1px solid #cfd4da; background: #ffffff; color: #1b1f24; font: 600 14px/1 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: background 120ms ease-out, border-color 120ms ease-out; } .ds-btn2:hover { background: #f7f8fa; border-color: #b9c0c9; } .ds-btn2:active { background: #eef0f3; } .ds-btn2:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Borderless low-emphasis action such as Clear or Back.",
+      "html": "<button class=\"ds-btn-ghost\">Clear filters</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: #1b1f24; font: 600 14px/1 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: background 120ms ease-out; } .ds-btn-ghost:hover { background: #eef0f3; } .ds-btn-ghost:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "List-pane search: rests on Sidebar Gray, turns white with a blue ring on focus.",
+      "html": "<label class=\"ds-search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><input class=\"ds-input\" placeholder=\"Search emails\"></label>",
+      "css": ".ds-search { position: relative; display: block; width: 300px; } .ds-search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #626a75; pointer-events: none; } .ds-input { width: 100%; min-height: 36px; padding: 7px 11px 7px 33px; border-radius: 6px; border: 1px solid #cfd4da; background: #f7f8fa; color: #1b1f24; font: 400 14.5px/1.5 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; transition: border-color 120ms ease-out, box-shadow 120ms ease-out; } .ds-input::placeholder { color: #7b838d; } .ds-input:hover { border-color: #b9c0c9; } .ds-input:focus-visible { outline: none; background: #ffffff; border-color: #0f6cbd; box-shadow: 0 0 0 3px rgba(15, 108, 189, 0.18); }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Toggle pill used for Digest priority and type filters.",
+      "html": "<div style=\"display:flex;gap:8px\"><button class=\"ds-chip\" aria-pressed=\"true\">High</button><button class=\"ds-chip\" aria-pressed=\"false\">Scholarship</button></div>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border-radius: 15px; border: 1px solid #cfd4da; background: #ffffff; color: #424852; font: 600 13.5px/1 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; transition: background 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out; } .ds-chip:hover { border-color: #b9c0c9; color: #1b1f24; } .ds-chip[aria-pressed='true'] { background: #e8f1fb; border-color: #a9cbee; color: #0b4f8a; } .ds-chip:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }"
+    },
+    {
+      "name": "Side Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Desktop left nav with current page in Selection Wash and a due count pill.",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M22 12h-6l-2 3h-4l-2-3H2\"/><path d=\"M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z\"/></svg>Inbox<span class=\"ds-nav-count is-due\">3</span></button><button class=\"ds-nav-item\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/></svg>Ask AI</button></nav>",
+      "css": ".ds-nav { display: grid; gap: 2px; width: 216px; padding: 10px; background: #f7f8fa; border-right: 1px solid #e3e6ea; } .ds-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: #424852; font: 500 14px/1 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background 120ms ease-out, color 120ms ease-out; } .ds-nav-item:hover { background: #eef0f3; color: #1b1f24; } .ds-nav-item[aria-current='page'] { background: #e8f1fb; color: #0b4f8a; font-weight: 600; } .ds-nav-item:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; } .ds-nav-count { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 10px; background: #eef0f3; color: #424852; font-size: 12px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; } .ds-nav-count.is-due { background: #0f6cbd; color: #fff; }"
+    },
+    {
+      "name": "Mail List Row",
+      "kind": "custom",
+      "refersTo": "list-row",
+      "description": "Compact inbox row: priority mark, sender, time, two-line subject, preview, due and type badges.",
+      "html": "<button class=\"ds-row\" aria-current=\"true\"><span class=\"ds-pmark ds-pmark-high\" aria-label=\"High priority\"></span><span class=\"ds-row-main\"><span class=\"ds-row-top\"><span class=\"ds-row-from\">Dormitory Office</span><span class=\"ds-row-time\">Nov 12</span></span><span class=\"ds-row-subject\">Next semester dormitory application</span><span class=\"ds-row-preview\">Register online before the deadline if you want a room next term.</span><span class=\"ds-row-tags\"><span class=\"ds-badge is-overdue\">Overdue Nov 20 <span style=\"font-weight:500\">· 9 days ago</span></span><span class=\"ds-badge\">Admin</span></span></span></button>",
+      "css": ".ds-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; width: 400px; padding: 12px 16px 12px 14px; border: 0; background: #ffffff; text-align: left; cursor: pointer; color: #1b1f24; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; transition: background 100ms ease-out; } .ds-row:hover { background: #f7f8fa; } .ds-row[aria-current='true'] { background: #e8f1fb; box-shadow: inset 0 0 0 1px #c6dcf3; } .ds-row:focus-visible { outline: 2px solid #0f6cbd; outline-offset: -2px; } .ds-pmark { display: inline-block; width: 12px; height: 12px; margin-top: 4px; } .ds-pmark-high { background: #c50f1f; border-radius: 2px; } .ds-row-main { display: grid; gap: 2px; min-width: 0; } .ds-row-top { display: flex; align-items: baseline; gap: 10px; } .ds-row-from { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: #424852; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-row-time { font-size: 12.5px; color: #626a75; font-variant-numeric: tabular-nums; } .ds-row-subject { font-size: 14.5px; font-weight: 600; line-height: 1.35; } .ds-row-preview { font-size: 13.5px; color: #626a75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-row-tags { display: flex; gap: 6px; margin-top: 5px; } .ds-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 11px; background: #eef0f3; color: #424852; font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; } .ds-badge.is-overdue { background: #fdecee; color: #a10d1a; }"
+    },
+    {
+      "name": "Priority Marks",
+      "kind": "custom",
+      "refersTo": "badge",
+      "description": "Shape-plus-color priority: filled square High, filled circle Medium, hollow ring Low, with optional label.",
+      "html": "<div class=\"ds-pm-set\"><span class=\"ds-pm-l ds-pm-high\"><i></i>High</span><span class=\"ds-pm-l ds-pm-medium\"><i></i>Medium</span><span class=\"ds-pm-l ds-pm-low\"><i></i>Low</span></div>",
+      "css": ".ds-pm-set { display: flex; gap: 16px; font: 650 13px/1 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; } .ds-pm-l { display: inline-flex; align-items: center; gap: 6px; } .ds-pm-l i { display: inline-block; width: 12px; height: 12px; box-sizing: border-box; } .ds-pm-high { color: #a10d1a; } .ds-pm-high i { background: #c50f1f; border-radius: 2px; } .ds-pm-medium { color: #8a5800; } .ds-pm-medium i { background: #d68a00; border-radius: 50%; } .ds-pm-low { color: #626a75; } .ds-pm-low i { border: 2px solid #8a929c; border-radius: 50%; }"
+    },
+    {
+      "name": "Deadline Block",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Top of the action card: date, label and relative pill; red wash when overdue.",
+      "html": "<div class=\"ds-deadline is-overdue\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M16 3v4M8 3v4M3 11h18\"/></svg><div class=\"ds-deadline-main\"><span class=\"ds-deadline-label\">Deadline passed</span><span class=\"ds-deadline-date\">Fri, Nov 20, 2026</span></div><span class=\"ds-deadline-rel\">9 days ago</span></div>",
+      "css": ".ds-deadline { display: flex; align-items: flex-start; gap: 12px; width: 520px; padding: 14px 16px; border-radius: 8px; background: #f7f8fa; border: 1px solid #e3e6ea; color: #1b1f24; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; } .ds-deadline > svg { flex-shrink: 0; margin-top: 2px; color: #626a75; } .ds-deadline-main { display: grid; gap: 1px; flex: 1; } .ds-deadline-label { font-size: 12.5px; font-weight: 600; color: #626a75; } .ds-deadline-date { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; } .ds-deadline-rel { align-self: center; height: 26px; padding: 0 10px; border-radius: 13px; background: #eef0f3; color: #424852; font-size: 13px; font-weight: 650; display: inline-flex; align-items: center; } .ds-deadline.is-overdue { border-color: #f3c5ca; background: #fdecee; } .ds-deadline.is-overdue > svg, .ds-deadline.is-overdue .ds-deadline-label { color: #a10d1a; } .ds-deadline.is-overdue .ds-deadline-rel { background: #c50f1f; color: #fff; }"
+    },
+    {
+      "name": "Citation Pin",
+      "kind": "custom",
+      "refersTo": "citation-pin",
+      "description": "Inline [Email #id] button in AI answers that highlights its source.",
+      "html": "<p class=\"ds-prose\">Sign the scholarship receipt by 2026-12-05 <button class=\"ds-pin\">Email #4</button>.</p>",
+      "css": ".ds-prose { font: 400 15px/1.7 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #1b1f24; max-width: 72ch; } .ds-pin { display: inline-flex; align-items: center; margin: 0 2px; padding: 0 6px; height: 20px; border: 1px solid #bcd5ef; border-radius: 4px; background: #e8f1fb; color: #0b4f8a; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; vertical-align: 1px; cursor: pointer; transition: background 120ms ease-out, border-color 120ms ease-out; } .ds-pin:hover { background: #d6e7f8; border-color: #0f6cbd; } .ds-pin:focus-visible { outline: 2px solid #0f6cbd; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Triage Desk",
+    "overview": "The system is a professional mail client executed straight, measured against Outlook on the web and Linear. A cool neutral canvas holds white panes separated by hairlines; a single blue marks where the student is and what they can do next. Everything else is ink in three strengths. Nothing on screen is decorative: the only color that is not navigation or action is the priority and deadline signal, and that signal always travels with a shape or a word.\n\nDensity is a working density. Rows are compact (12px vertical padding, 14.5px subjects clamped to two lines), the list pane is a fixed 340 to 420px column, and the reading pane turns one email into a single action card whose sections are divided by hairlines rather than boxed separately. Type is the operating system's own UI face, with CJK and Thai OS fonts in the stack, because the mail is Traditional Chinese and the reading language may be Vietnamese, Thai or English; tabular figures keep dates and counts aligned.\n\nThe world explicitly refuses decorative metaphor, gradients used as surface, hero banners and metric-card rows. It replaced an earlier notice-board direction; none of that world's paper, seals or stamps carry forward except the component name `Seal`, which now renders a plain priority mark.",
+    "keyCharacteristics": [
+      "Cool neutral canvas (#f5f6f8 family), white working surfaces, 1px hairlines.",
+      "One accent blue for selection, primary action, links, focus and counts that need attention.",
+      "Red and amber are priority and deadline signals only, never decoration.",
+      "System UI typeface with multilingual OS fallbacks; headings at weight 650, not 700.",
+      "Flat at rest; shadow only for lifted state (selected segment) and the sticky reader bar's blur.",
+      "Gently rounded: 6px controls, 8px cards, full pills for badges and chips."
+    ],
+    "rules": [
+      { "name": "The One Blue Rule", "body": "Blue means \"you are here\" or \"do this\". It is never used to decorate a heading, illustrate a category or fill a card.", "section": "colors" },
+      { "name": "The Signal-Only Red Rule", "body": "Red appears only for High priority, overdue, destructive actions and errors. If a screen shows red, something is actually late or dangerous.", "section": "colors" },
+      { "name": "The Shape-Plus-Color Rule", "body": "Priority is never color alone: High is a filled square, Medium a filled circle, Low a hollow ring, and the labelled form adds the word.", "section": "colors" },
+      { "name": "The 650 Rule", "body": "Headings and emphasis use weight 650; 600 is for labels and row text; 400 for reading. Weight 700 and above is not part of the ramp.", "section": "typography" },
+      { "name": "The Tabular Dates Rule", "body": "Any date, count, time or email ID uses tabular figures so columns of dates do not jitter.", "section": "typography" },
+      { "name": "The Hairline-Not-Shadow Rule", "body": "Separate things with a 1px line or a tonal step. A shadow means the element is lifted above its neighbours by state, not that it is important.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep every screen to one accent: Mail Blue (#0f6cbd) for selection, primary action, links and focus.",
+      "Do pair every priority color with its shape (square, circle, ring) and, where space allows, the word.",
+      "Do separate content with 1px Hairline (#e3e6ea) borders and tonal steps between Canvas, Surface and Sidebar Gray.",
+      "Do use the system UI stack with the CJK and Thai fallbacks, weight 650 for headings, and tabular figures for dates and counts.",
+      "Do use line icons from the shipped icon set for status, file types and actions.",
+      "Do keep transitions at 120ms ease-out for hover and color; entrance motion is a 200 to 260ms rise of 6 to 12px, and all motion collapses under reduced-motion."
+    ],
+    "donts": [
+      "Don't use red or amber for anything except priority, deadlines, warnings, errors and destructive actions.",
+      "Don't add hero banners, metric-card rows, gradient surfaces or decorative metaphor (paper, seals, stamps, pins on a board).",
+      "Don't add a shadow to a card at rest; use a hairline.",
+      "Don't introduce a second typeface or a display face; hierarchy is size and weight within the system UI stack.",
+      "Don't put uppercase tracked labels above headings; section heads are sentence-case 14px/650."
+    ]
+  }
+}

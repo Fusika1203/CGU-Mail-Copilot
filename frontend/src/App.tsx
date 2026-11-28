@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Tab, Filters, Email, Priority, EmailType, Attachment } from './types';
-import Sidebar from './components/Sidebar';
-import TopNav from './components/TopNav';
+import AppNav from './components/AppNav';
 import InboxPage from './pages/InboxPage';
 import AskAIPage from './pages/AskAIPage';
 import DigestPage from './pages/DigestPage';
@@ -9,6 +8,16 @@ import FetchPage from './pages/FetchPage';
 import SettingsPage from './pages/SettingsPage';
 import { FALLBACK_SETTINGS, readError, type AppSettings, type SettingsEnvelope } from './lib/settings';
 import { parseField } from './lib/summaryFields';
+import { laneOf } from './lib/notice';
+
+function loadDoneIds(): Set<number> {
+  try {
+    const stored = localStorage.getItem('cgu_done_ids');
+    return stored ? new Set(JSON.parse(stored) as number[]) : new Set();
+  } catch {
+    return new Set();
+  }
+}
 
 // ── Map backend snake_case response → frontend camelCase Email ────────────────
 
@@ -69,6 +78,18 @@ export default function App() {
   });
   const [emails, setEmails] = useState<Email[]>([]);
   const [inboxFocusId, setInboxFocusId] = useState<number | null>(null);
+  // "Done" marks live here (not in Inbox) so the tab badge can count what is still open.
+  const [doneIds, setDoneIds] = useState<Set<number>>(loadDoneIds);
+  const setDone = useCallback((id: number, done: boolean) => {
+    setDoneIds(prev => {
+      const next = new Set(prev);
+      if (done) next.add(id); else next.delete(id);
+      try { localStorage.setItem('cgu_done_ids', JSON.stringify([...next])); } catch {
+        // Storage unavailable: keep the in-memory state.
+      }
+      return next;
+    });
+  }, []);
 
   // Tracks whether this component is still mounted, so a fetch that resolves after
   // unmount (or a superseded call) doesn't set state on a gone component.
@@ -164,43 +185,53 @@ export default function App() {
     }
   }, []);
 
+  const dueCount = emails.filter(e => laneOf(e, doneIds.has(e.id)) === 'week').length;
+  const openInInbox = useCallback((id: number) => { setInboxFocusId(id); setActiveTab('inbox'); }, []);
+  const changeTab = useCallback((t: Tab) => { if (t === 'settings') openSettings(); else setActiveTab(t); }, [openSettings]);
+
   return (
-    <div style={{ display: 'flex', height: '100vh', background: '#f0f2f8', overflow: 'hidden' }}>
-      <Sidebar
-        filters={filters}
-        onFiltersChange={setFilters}
+    <div className="shell">
+      <AppNav
+        activeTab={activeTab}
+        onTabChange={changeTab}
+        dueCount={dueCount}
         totalEmails={emails.length}
-        settingsActive={activeTab === 'settings'}
         settingsNeedsAttention={!!settingsEnv && !settingsEnv.status.api_key_configured}
-        onOpenSettings={openSettings}
       />
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, height: '100vh' }}>
-        <TopNav activeTab={activeTab} onTabChange={setActiveTab} />
-        <main style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', scrollbarGutter: 'stable' }}>
-          {activeTab === 'inbox'  && <InboxPage  emails={emails} filters={filters} selectedEmailId={inboxFocusId} onDeleteEmail={deleteEmail} onReclassify={reclassifyEmail} />}
-          {/* Keep Ask AI mounted so opening a cited source in Inbox does not discard
-              the grounded answer, its citations, or the conversation context. */}
-          <div style={{ display: activeTab === 'ask-ai' ? 'block' : 'none' }}>
-            <AskAIPage emails={emails} onOpenEmail={(id) => { setInboxFocusId(id); setActiveTab('inbox'); }}
-              defaultLanguage={settings.languages.answer_language} defaultTopK={settings.ask_ai.top_k} />
-          </div>
-          {/* Keep Digest mounted too, for the same reason as Ask AI above: opening a
-              cited source in Inbox must not discard the generated digest or its citations. */}
-          <div style={{ display: activeTab === 'digest' ? 'block' : 'none' }}>
-            <DigestPage emails={emails} onOpenEmail={(id) => { setInboxFocusId(id); setActiveTab('inbox'); }}
-              defaults={settings.digest} defaultLanguage={settings.languages.answer_language} />
-          </div>
-          {/* FetchPage stays mounted so an in-progress fetch (SSE stream + live logs)
-              survives tab switches instead of resetting when you navigate away. */}
-          <div style={{ display: activeTab === 'fetch' ? 'block' : 'none' }}>
-            <FetchPage onFetchComplete={loadEmails} defaults={settings.fetch} />
-          </div>
-          {/* Settings stays mounted too, so unsaved edits survive a quick look at another tab. */}
-          <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
-            <SettingsPage envelope={settingsEnv} loadError={settingsError} onSave={saveSettings} onReload={loadSettings} />
-          </div>
-        </main>
-      </div>
+      <main className={`stage ${activeTab === 'inbox' ? 'is-fixed' : ''}`} id="stage">
+        {activeTab === 'inbox' && (
+          <InboxPage
+            emails={emails}
+            filters={filters}
+            onFiltersChange={setFilters}
+            selectedEmailId={inboxFocusId}
+            onSelectedChange={setInboxFocusId}
+            doneIds={doneIds}
+            onDoneChange={setDone}
+            onDeleteEmail={deleteEmail}
+            onReclassify={reclassifyEmail}
+            onGoToFetch={() => setActiveTab('fetch')}
+          />
+        )}
+        {/* Ask AI, Digest, Fetch and Settings stay mounted so answers, digests,
+            a running fetch and unsaved edits survive a tab switch. */}
+        <div style={{ display: activeTab === 'ask-ai' ? 'block' : 'none' }}>
+          <AskAIPage emails={emails} onOpenEmail={openInInbox}
+            defaultLanguage={settings.languages.answer_language} defaultTopK={settings.ask_ai.top_k} />
+        </div>
+        <div style={{ display: activeTab === 'digest' ? 'block' : 'none' }}>
+          <DigestPage emails={emails} onOpenEmail={openInInbox}
+            defaults={settings.digest} defaultLanguage={settings.languages.answer_language} />
+        </div>
+        <div style={{ display: activeTab === 'fetch' ? 'block' : 'none' }}>
+          <FetchPage onFetchComplete={loadEmails} defaults={settings.fetch}
+            outlookAvailable={settingsEnv?.status.outlook_available ?? null}
+            apiKeyConfigured={settingsEnv?.status.api_key_configured ?? null} />
+        </div>
+        <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
+          <SettingsPage envelope={settingsEnv} loadError={settingsError} onSave={saveSettings} onReload={loadSettings} />
+        </div>
+      </main>
     </div>
   );
 }
