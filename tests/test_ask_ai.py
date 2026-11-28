@@ -1,0 +1,440 @@
+"""Regression tests for Ask AI retrieval and grounded chat.
+
+Run from the project root with ``python tests/test_ask_ai.py``. The suite uses a
+temporary SQLite database and a fake LLM client, so it never calls CGU AIR or
+spends quota. The plain ``test_*`` functions are also compatible with pytest.
+"""
+from __future__ import annotations
+
+import logging
+import sqlite3
+import statistics
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="backslashreplace")
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+
+from backend.routers import chat as chat_mod
+from backend.schemas import ChatHistoryItem, ChatRequest
+from backend.services.retrieval import (
+    build_query_features,
+    extract_date_signals,
+    fold_accents,
+    normalize_text,
+    retrieve_emails,
+)
+
+logging.getLogger("backend.routers.chat").setLevel(logging.CRITICAL)
+
+
+def _summary(
+    *,
+    priority: str = "Low",
+    email_type: str = "admin",
+    subject_en: str = "Campus-wide Disinfection and Rodent Control Operation on July 19, 2026",
+    vi: str = "Toàn trường khử trùng và kiểm soát chuột ngày 19 tháng 7 năm 2026.",
+    short_en: str = "Campus-wide disinfection and rodent control takes place on July 19, 2026.",
+    actions: str = "Nộp chìa khóa trước ngày 17/07/2026 nếu cần xử lý phòng khóa.",
+    actions_en: str = "Submit keys by July 17, 2026 if a locked room needs treatment.",
+    deadline: str = "Operation: 2026-07-19; key submission: 2026-07-17",
+    next_step: str = "Xem lịch đính kèm và chờ 2 giờ sau khi xử lý.",
+    next_step_en: str = "Check the attached schedule and wait two hours after treatment.",
+) -> str:
+    return (
+        f"Priority: {priority}\n"
+        f"Email type: {email_type}\n"
+        "Language detected: Traditional Chinese\n"
+        f"English subject: {subject_en}\n"
+        f"One-sentence Vietnamese summary: {vi}\n"
+        "Detailed Vietnamese summary: Khuôn viên được khử trùng và diệt chuột. "
+        "Tòa nhà quản lý xử lý lúc 09:00; không vào khu vực trong 2 giờ.\n"
+        f"Short English summary: {short_en}\n"
+        f"Required actions: {actions}\n"
+        f"Required actions (English): {actions_en}\n"
+        f"Deadline or important date: {deadline}\n"
+        "People, office, or department to contact: General Affairs Office\n"
+        "Links, forms, or document numbers: None\n"
+        "Attachment summary: Building schedule, including Administration Building at 09:00.\n"
+        f"Suggested next step: {next_step}\n"
+        f"Suggested next step (English): {next_step_en}\n"
+    )
+
+
+def _email(
+    email_id: int,
+    *,
+    subject: str = "本校115年7月19日全校環境消毒暨滅鼠作業",
+    summary: str | None = None,
+    priority: str = "Low",
+    received: str = "2026-07-15T08:00:00+00:00",
+) -> dict:
+    raw_summary = _summary(priority=priority) if summary is None else summary
+    return {
+        "id": email_id,
+        "message_uid": f"uid-{email_id}",
+        "subject": subject,
+        "sender_name": "General Affairs Office",
+        "sender_email": "general-affairs@demo.cgu.edu.tw",
+        "received_time": received,
+        "has_attachments": True,
+        "attachment_names": ["schedule.pdf"],
+        "summary": raw_summary,
+        "processed_at": "2026-07-15T09:00:00+00:00",
+        "priority": priority,
+        "email_type": "admin",
+        "subject_en": "Campus-wide Disinfection and Rodent Control Operation on July 19, 2026",
+        "one_sentence_summary": "Toàn trường khử trùng và kiểm soát chuột ngày 19 tháng 7 năm 2026.",
+        "short_english_summary": "Campus-wide disinfection and rodent control takes place on July 19, 2026.",
+        "deadline": "Operation: 2026-07-19; key submission: 2026-07-17",
+        "required_actions": "Nộp chìa khóa trước ngày 17/07/2026.",
+        "required_actions_en": "Submit keys by July 17, 2026.",
+        "suggested_next_step": "Xem lịch và chờ 2 giờ.",
+        "suggested_next_step_en": "Check the schedule and wait two hours.",
+    }
+
+
+def _distractor(email_id: int, priority: str = "High", received: str = "2026-07-20T00:00:00+00:00") -> dict:
+    summary = _summary(
+        priority=priority,
+        email_type="scholarship",
+        subject_en="Research scholarship application reminder",
+        vi="Nhắc nộp hồ sơ học bổng nghiên cứu.",
+        short_en="A scholarship application reminder.",
+        actions="Nộp hồ sơ học bổng.",
+        actions_en="Submit the scholarship application.",
+        deadline="2026-08-01",
+        next_step="Chuẩn bị hồ sơ.",
+        next_step_en="Prepare the application.",
+    )
+    item = _email(email_id, subject="Research scholarship deadline", summary=summary, priority=priority, received=received)
+    item.update({
+        "email_type": "scholarship",
+        "subject_en": "Research scholarship application reminder",
+        "one_sentence_summary": "Nhắc nộp hồ sơ học bổng nghiên cứu.",
+        "short_english_summary": "A scholarship application reminder.",
+        "deadline": "2026-08-01",
+        "required_actions": "Nộp hồ sơ học bổng.",
+        "required_actions_en": "Submit the scholarship application.",
+    })
+    return item
+
+
+CORPUS = [_distractor(1), _email(158), _distractor(2, "Medium")]
+
+
+def test_unicode_normalization_and_accent_folding():
+    assert normalize_text("ＣＧＵ   CAMPUS") == "cgu campus"
+    assert fold_accents("Khử trùng ĐẠI HỌC") == "khu trung dai hoc"
+
+
+def test_token_and_phrase_deduplication():
+    features = build_query_features("campus campus campus disinfection")
+    assert list(features.original_terms).count("campus") == 1
+    assert any(group[0] == "disinfection" for group in features.active_concepts)
+    assert any(group[0] == "campus" for group in features.active_concepts)
+
+
+def test_multilingual_phrase_expansion_retrieves_same_email():
+    queries = [
+        "campus disinfection and rodent control",
+        "khử trùng và kiểm soát chuột trong khuôn viên",
+        "khu trung diet chuot trong truong",
+        "校園 消毒 滅鼠",
+    ]
+    assert all(retrieve_emails(CORPUS, query, 3)[0].email["id"] == 158 for query in queries)
+
+
+def test_date_extraction_en_vi_zh_roc_iso():
+    samples = {
+        "2026-07-19": "2026-07-19",
+        "19/07/2026": "2026-07-19",
+        "July 19, 2026": "2026-07-19",
+        "19 tháng 7 năm 2026": "2026-07-19",
+        "115年7月19日": "2026-07-19",
+    }
+    for text, expected in samples.items():
+        signals = extract_date_signals(text)
+        assert expected in signals.full_dates, (text, signals)
+        assert "07-19" in signals.month_days
+    assert "07-19" in extract_date_signals("7月19日").month_days
+
+
+def test_incident_golden_queries_rank_email_158_first():
+    queries = [
+        "disinfection trong campus ngày 19/07",
+        "Ngày 19/07 campus có hoạt động gì?",
+        "khử trùng và kiểm soát chuột trong trường ngày 19 tháng 7",
+        "khu trung diet chuot ngay 19 thang 7",
+        "消毒 7月19日",
+        "Campus-wide Disinfection and Rodent Control Operation on July 19, 2026",
+        "本校115年7月19日全校環境消毒暨滅鼠作業",
+    ]
+    ranks = []
+    for query in queries:
+        ids = [candidate.email["id"] for candidate in retrieve_emails(CORPUS, query, 5)]
+        assert 158 in ids[:3], (query, ids)
+        ranks.append(ids.index(158) + 1)
+    recall_at_1 = sum(rank <= 1 for rank in ranks) / len(ranks)
+    recall_at_3 = sum(rank <= 3 for rank in ranks) / len(ranks)
+    mrr = sum(1 / rank for rank in ranks) / len(ranks)
+    assert recall_at_1 == 1.0
+    assert recall_at_3 == 1.0
+    assert mrr == 1.0
+
+
+def test_negative_queries_return_no_match_with_perfect_precision_fixture():
+    negatives = [
+        "zzzxxyy completely unknown topic",
+        "cafeteria vegan breakfast menu tomorrow",
+        "parking ticket appeal for a red motorcycle",
+    ]
+    assert all(retrieve_emails(CORPUS, query, 5) == [] for query in negatives)
+
+
+def test_priority_is_tiebreak_only_and_never_creates_relevance():
+    result = retrieve_emails(CORPUS, "disinfection campus", 5)
+    assert [candidate.email["id"] for candidate in result] == [158]
+
+    same_low = _email(10, priority="Low", received="2026-07-22T00:00:00+00:00")
+    same_high = _email(11, priority="High", received="2026-07-01T00:00:00+00:00")
+    tied = retrieve_emails([same_low, same_high], "campus disinfection", 2)
+    assert [candidate.email["id"] for candidate in tied] == [11, 10]
+    assert tied[0].score == tied[1].score
+
+
+def test_empty_summary_exclusion_and_top_k():
+    empty = _email(999, summary="", priority="High")
+    assert all(candidate.email["id"] != 999 for candidate in retrieve_emails([empty, *CORPUS], "campus", 10))
+    assert len(retrieve_emails(CORPUS, "scholarship", 1)) == 1
+
+
+def test_stable_ordering_when_scores_tie():
+    a = _email(20, priority="Medium", received="2026-07-01T00:00:00+00:00")
+    b = _email(21, priority="Medium", received="2026-07-02T00:00:00+00:00")
+    first = [candidate.email["id"] for candidate in retrieve_emails([a, b], "campus disinfection", 2)]
+    second = [candidate.email["id"] for candidate in retrieve_emails([a, b], "campus disinfection", 2)]
+    assert first == second == [21, 20]
+
+
+def test_warm_retrieval_p95_under_200ms_for_1000_emails():
+    corpus = []
+    for index in range(1000):
+        source = CORPUS[index % len(CORPUS)]
+        item = dict(source)
+        item["id"] = 10_000 + index
+        item["message_uid"] = f"perf-{index}"
+        corpus.append(item)
+    retrieve_emails(corpus, "warmup impossible token", 5)
+    elapsed = []
+    queries = [
+        "campus disinfection July 19 2026",
+        "scholarship deadline",
+        "zzzxxyy unknown topic",
+    ]
+    for query in queries * 4:
+        started = time.perf_counter()
+        retrieve_emails(corpus, query, 5)
+        elapsed.append((time.perf_counter() - started) * 1000)
+    ordered = sorted(elapsed)
+    p95 = ordered[int(len(ordered) * 0.95) - 1]
+    assert statistics.median(elapsed) < 200, elapsed
+    assert p95 < 200, elapsed
+
+
+def test_chat_request_validation_boundaries():
+    assert ChatRequest(question="valid").top_k == 10
+    for bad in [0, -1, 11, 1000]:
+        try:
+            ChatRequest(question="valid", top_k=bad)
+            raise AssertionError(f"top_k={bad} should fail")
+        except ValidationError:
+            pass
+    for bad_question in ["", " ", "x", "x" * 1001]:
+        try:
+            ChatRequest(question=bad_question)
+            raise AssertionError("invalid question should fail")
+        except ValidationError:
+            pass
+    try:
+        ChatRequest(question="valid", language="Klingon")
+        raise AssertionError("unsupported language should fail")
+    except ValidationError:
+        pass
+
+
+class _FakeMessage:
+    def __init__(self, content):
+        self.content = content
+
+
+class _FakeChoice:
+    def __init__(self, content):
+        self.message = _FakeMessage(content)
+
+
+class _FakeResponse:
+    def __init__(self, content, *, malformed: bool = False):
+        self.choices = [] if malformed else [_FakeChoice(content)]
+
+
+class APITimeoutError(Exception):
+    pass
+
+
+class _FakeCompletions:
+    def __init__(self, mode: str):
+        self.mode = mode
+        self.calls: list[dict] = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.mode == "timeout":
+            raise APITimeoutError("secret timeout details")
+        if self.mode == "error":
+            raise RuntimeError("secret gateway details")
+        if self.mode == "malformed":
+            return _FakeResponse(None, malformed=True)
+        if self.mode == "empty":
+            return _FakeResponse("")
+        if self.mode == "uncited":
+            return _FakeResponse("The operation is on July 19.")
+        if self.mode == "bad-citation":
+            return _FakeResponse("The operation is on July 19. [Email #999]")
+        return _FakeResponse("The operation is on July 19, 2026. [Email #158]")
+
+
+class _FakeClient:
+    def __init__(self, mode: str):
+        self.completions = _FakeCompletions(mode)
+        self.chat = type("Chat", (), {"completions": self.completions})()
+
+
+def _insert_email(conn: sqlite3.Connection, email: dict) -> None:
+    conn.execute(
+        "INSERT INTO processed_emails VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            email["id"], email["message_uid"], email["subject"], email["sender_name"],
+            email["sender_email"], email["received_time"], int(email["has_attachments"]),
+            "[\"schedule.pdf\"]", email["summary"], email["processed_at"],
+        ),
+    )
+
+
+def _run_endpoint(mode: str, request: ChatRequest, emails: list[dict] | None = None):
+    client = _FakeClient(mode)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        db_path = Path(directory) / "emails.db"
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                """CREATE TABLE processed_emails (
+                    id INTEGER PRIMARY KEY, message_uid TEXT, subject TEXT, sender_name TEXT,
+                    sender_email TEXT, received_time TEXT, has_attachments INTEGER,
+                    attachment_names TEXT, summary TEXT, processed_at TEXT
+                )"""
+            )
+            for email in emails if emails is not None else CORPUS:
+                _insert_email(conn, email)
+        original_db, original_client = chat_mod.DB_PATH, chat_mod.get_llm_client
+        chat_mod.DB_PATH = db_path
+        chat_mod.get_llm_client = lambda: client
+        try:
+            response = chat_mod.ask_chat(request)
+            return response, client
+        finally:
+            chat_mod.DB_PATH, chat_mod.get_llm_client = original_db, original_client
+
+
+def _request(**kwargs) -> ChatRequest:
+    values = {"question": "Ngày 19/07 campus có hoạt động gì?", "top_k": 5, "language": "Vietnamese"}
+    values.update(kwargs)
+    return ChatRequest(**values)
+
+
+def test_endpoint_success_returns_grounded_metadata_and_compact_context():
+    response, client = _run_endpoint("ok", _request())
+    assert response.retrieval_status == "matched"
+    assert response.email_ids_used == [158]
+    assert response.retrieval[0].email_id == 158
+    assert response.retrieval[0].matched_terms
+    assert "[Email #158]" in response.answer
+    prompt = client.completions.calls[0]["messages"][0]["content"]
+    assert client.completions.calls[0]["max_completion_tokens"] == 5000
+    assert "Email ID: 158" in prompt
+    assert "Attachment summary:" in prompt
+    assert "Full summary:" not in prompt  # context is structured, not duplicated
+
+
+def test_endpoint_no_match_does_not_call_llm():
+    response, client = _run_endpoint("error", _request(question="zzzxxyy completely unknown topic"))
+    assert response.retrieval_status == "no_match"
+    assert response.email_ids_used == []
+    assert response.retrieval == []
+    assert client.completions.calls == []
+
+
+def test_endpoint_follow_up_uses_previous_topic_and_ids():
+    history = [
+        ChatHistoryItem(role="user", content="Ngày 19/07 campus có hoạt động gì?"),
+        ChatHistoryItem(role="assistant", content="Có hoạt động khử trùng. [Email #158]", email_ids_used=[158]),
+    ]
+    response, client = _run_endpoint("ok", _request(question="Tòa nhà quản lý xử lý lúc mấy giờ?", history=history))
+    assert response.email_ids_used[0] == 158
+    prompt = client.completions.calls[0]["messages"][0]["content"]
+    assert "Tòa nhà quản lý xử lý lúc mấy giờ?" in prompt
+    assert "email IDs: [158]" in prompt
+
+
+def test_endpoint_timeout_is_504_without_raw_error():
+    try:
+        _run_endpoint("timeout", _request())
+        raise AssertionError("expected HTTPException")
+    except HTTPException as exc:
+        assert exc.status_code == 504
+        assert "secret" not in str(exc.detail)
+
+
+def test_endpoint_api_error_is_502_without_raw_error():
+    try:
+        _run_endpoint("error", _request())
+        raise AssertionError("expected HTTPException")
+    except HTTPException as exc:
+        assert exc.status_code == 502
+        assert "secret" not in str(exc.detail)
+
+
+def test_endpoint_empty_malformed_and_invalid_citations_are_502():
+    for mode in ["empty", "malformed", "uncited", "bad-citation"]:
+        try:
+            _run_endpoint(mode, _request())
+            raise AssertionError(f"expected HTTPException for {mode}")
+        except HTTPException as exc:
+            assert exc.status_code == 502, mode
+
+
+def _main() -> int:
+    tests = [(name, func) for name, func in sorted(globals().items()) if name.startswith("test_") and callable(func)]
+    passed = failed = 0
+    for name, func in tests:
+        try:
+            func()
+            print(f"  PASS  {name}")
+            passed += 1
+        except Exception as exc:
+            print(f"  FAIL  {name}: {type(exc).__name__}: {exc}")
+            failed += 1
+    print(f"\n{passed} passed, {failed} failed, {passed + failed} total")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

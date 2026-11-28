@@ -1,0 +1,163 @@
+"""/api/settings — read and save user settings, preview prompts, test the summary prompt."""
+from __future__ import annotations
+
+import importlib.util
+import logging
+import sqlite3
+import sys
+import time
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from backend.deps import (
+    CGU_API_KEY, CGU_BASE_URL, CGU_MODEL, CGU_VISION_MODEL, DB_PATH, PROJECT_DIR,
+    SUMMARY_LABELS, db_connection, extract_field, get_llm_client,
+)
+from backend.services.prompts import (
+    PROMPT_VARIABLES, SUMMARY_OUTPUT_CONTRACT, SUMMARY_SAFETY_RULE,
+    build_extra_block, build_summary_prompt, stamp_summary_language,
+)
+from backend.services.settings_store import (
+    MAX_EXTRA_CHARS, MAX_PROMPT_CHARS, SETTINGS_PATH, AppSettings,
+    default_settings, load_settings, save_settings,
+)
+
+router = APIRouter(prefix="/api/settings", tags=["settings"])
+logger = logging.getLogger("cgu.settings")
+
+PREVIEW_EMAIL_CONTEXT = "[The email's metadata and body are inserted here when an email is processed.]"
+PREVIEW_ATTACHMENT_CONTEXT = "[Text and image summaries of the attachments are inserted here.]"
+# Same budget as email_processor.SUMMARY_MAX_COMPLETION_TOKENS (reasoning + answer).
+TEST_MAX_COMPLETION_TOKENS = 8000
+
+
+class PreviewRequest(BaseModel):
+    settings: AppSettings
+
+
+class TestSummaryRequest(BaseModel):
+    settings: AppSettings
+    email_text: str = Field(min_length=20, max_length=15000)
+
+
+def _email_count() -> int:
+    if not DB_PATH.exists():
+        return 0
+    try:
+        with db_connection(DB_PATH) as conn:
+            return int(conn.execute("SELECT COUNT(*) FROM processed_emails").fetchone()[0])
+    except sqlite3.Error:
+        return 0
+
+
+def _display_path(path) -> str:
+    try:
+        return path.relative_to(PROJECT_DIR).as_posix()
+    except ValueError:  # outside the project, e.g. a test's temp folder
+        return str(path)
+
+
+def _status() -> dict:
+    """Read-only facts a teammate needs when the app misbehaves. Never includes the key."""
+    return {
+        "api_key_configured": bool(CGU_API_KEY),
+        "base_url": CGU_BASE_URL,
+        "text_model": CGU_MODEL,
+        "vision_model": CGU_VISION_MODEL,
+        "db_file": _display_path(DB_PATH),
+        "email_count": _email_count(),
+        "settings_file": _display_path(SETTINGS_PATH),
+        "settings_file_exists": SETTINGS_PATH.exists(),
+        "outlook_available": sys.platform == "win32" and importlib.util.find_spec("win32com") is not None,
+    }
+
+
+def _envelope(settings: AppSettings) -> dict:
+    return {
+        "settings": settings.model_dump(),
+        "defaults": default_settings().model_dump(),
+        "status": _status(),
+        "prompt_meta": {
+            "variables": [{"name": k, "description": v} for k, v in PROMPT_VARIABLES.items()],
+            "locked_safety_rule": SUMMARY_SAFETY_RULE,
+            "locked_output_contract": SUMMARY_OUTPUT_CONTRACT,
+            "max_prompt_chars": MAX_PROMPT_CHARS,
+            "max_extra_chars": MAX_EXTRA_CHARS,
+        },
+    }
+
+
+@router.get("")
+def get_settings():
+    return _envelope(load_settings())
+
+
+@router.put("")
+def put_settings(settings: AppSettings):
+    save_settings(settings)
+    logger.info("settings_saved")
+    return _envelope(settings)
+
+
+@router.post("/preview")
+def preview_prompts(req: PreviewRequest):
+    """Assemble the prompts from unsaved settings, without calling the LLM."""
+    summary_prompt = build_summary_prompt(req.settings, PREVIEW_EMAIL_CONTEXT, PREVIEW_ATTACHMENT_CONTEXT)
+    return {
+        "summary_prompt": summary_prompt,
+        "ask_ai_block": build_extra_block(req.settings.prompts.ask_ai_extra, req.settings, "Additional instructions"),
+        "digest_block": build_extra_block(req.settings.prompts.digest_extra, req.settings, "Additional instructions"),
+        "summary_chars": len(summary_prompt),
+    }
+
+
+def _is_timeout_error(exc: Exception) -> bool:
+    return isinstance(exc, TimeoutError) or exc.__class__.__name__ in {
+        "APITimeoutError", "ConnectTimeout", "ReadTimeout", "WriteTimeout", "PoolTimeout",
+    }
+
+
+@router.post("/test-summary")
+def test_summary(req: TestSummaryRequest):
+    """Run the summary prompt (unsaved settings) on pasted notice text. Uses CGU AIR quota."""
+    if not CGU_API_KEY:
+        raise HTTPException(status_code=400, detail="CGU_API_KEY is not set in .env, so the prompt cannot be tested.")
+
+    email_context = (
+        "Email metadata:\n"
+        "Subject: (not given, read it from the body)\n"
+        "Body source: pasted in Settings for a prompt test\n\n"
+        f"Email body:\n{req.email_text.strip()}"
+    )
+    prompt = build_summary_prompt(req.settings, email_context, "No attachments.")
+
+    started = time.perf_counter()
+    try:
+        response = get_llm_client().chat.completions.create(
+            model=CGU_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            max_completion_tokens=TEST_MAX_COMPLETION_TOKENS,
+        )
+        choices = getattr(response, "choices", None)
+        summary = choices[0].message.content if choices and getattr(choices[0], "message", None) else ""
+    except Exception as exc:
+        if _is_timeout_error(exc):
+            raise HTTPException(status_code=504, detail="CGU AIR timed out. Please retry.") from exc
+        logger.exception("settings_test_summary_error")
+        raise HTTPException(status_code=502, detail="CGU AIR could not answer right now. Please retry shortly.") from exc
+
+    summary = (summary or "").strip()
+    if not summary:
+        raise HTTPException(status_code=502, detail="CGU AIR returned an empty summary. Try a shorter prompt or notice.")
+    summary = stamp_summary_language(summary, req.settings.languages.summary_language)
+
+    fields = {label: extract_field(summary, label) for label in SUMMARY_LABELS}
+    return {
+        "summary": summary,
+        "fields": fields,
+        "missing_fields": [label for label, value in fields.items() if not value],
+        "model": CGU_MODEL,
+        "latency_ms": round((time.perf_counter() - started) * 1000),
+        "prompt_chars": len(prompt),
+    }

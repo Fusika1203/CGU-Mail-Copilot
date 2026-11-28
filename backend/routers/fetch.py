@@ -1,0 +1,188 @@
+"""POST /api/fetch — scan Outlook, summarize new emails, stream SSE progress."""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
+
+from backend.deps import PROJECT_DIR
+from backend.schemas import FetchRequest
+
+router = APIRouter(prefix="/api/fetch", tags=["fetch"])
+
+_CGU_KEYWORDS = ["cgu.edu.tw", "chang gung", "長庚", "cgu"]
+
+
+def _is_cgu_email(item) -> bool:
+    text = " ".join([
+        str(getattr(item, "Subject", "")),
+        str(getattr(item, "SenderName", "")),
+        str(getattr(item, "SenderEmailAddress", "")),
+    ]).lower()
+    return any(k in text for k in _CGU_KEYWORDS)
+
+
+def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyncio.Queue[dict | None]"):
+    """
+    Runs in a dedicated thread with COM initialized.
+    Emits FetchLogEvent dicts into the async queue; puts None as the sentinel when done.
+    """
+    import pythoncom
+
+    def emit(type_: str, message: str, progress: int | None = None) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, {"type": type_, "message": message, "progress": progress})
+
+    pythoncom.CoInitialize()
+    try:
+        # Make project root importable (email_processor/db_writer/utils live there)
+        root = str(PROJECT_DIR)
+        if root not in sys.path:
+            sys.path.insert(0, root)
+
+        from db_writer import (
+            backfill_conversation_id,
+            build_duplicate_key,
+            find_conversation_duplicate,
+            get_conversation_id,
+            get_existing_summary,
+            get_message_uid,
+            init_database,
+            save_summary_record,
+            summarize_selected_email,
+        )
+        from utils import clean_text, get_attachment_names, get_latest_inbox_mail_items
+
+        import email_processor
+
+        # Show which models this process actually loaded, so a stale backend
+        # (e.g. still holding an old .env value) is visible in the live log.
+        emit("log", f"Models: text={email_processor.CGU_MODEL}, vision={email_processor.CGU_VISION_MODEL}")
+
+        emit("log", "Initializing database...")
+        init_database()
+
+        emit("log", f"Scanning last {req.scan_limit} emails from Outlook Inbox...")
+        try:
+            all_items = get_latest_inbox_mail_items(limit=req.scan_limit)
+        except Exception as exc:
+            emit("error", f"Cannot access Outlook: {exc}")
+            emit("done", "Fetch stopped: could not access Outlook.", 100)
+            return
+
+        emit("log", f"Found {len(all_items)} mail item(s) in scan window.")
+
+        if req.cgu_only:
+            items = [i for i in all_items if _is_cgu_email(i)]
+            emit("log", f"{len(items)} email(s) match the CGU filter.")
+        else:
+            items = all_items
+
+        to_process: list[tuple] = []
+        skipped = 0
+        # Forwarded copies queued in this same batch are not in the database yet,
+        # so remember what we already accepted: (conversation_id, duplicate key).
+        accepted_keys: dict[tuple, str] = {}
+
+        for item in items:
+            if len(to_process) >= req.max_to_process:
+                break
+            uid = get_message_uid(item)
+            if not uid:
+                continue
+
+            subject = clean_text(getattr(item, "Subject", ""))[:60]
+            conversation_id = get_conversation_id(item)
+
+            existing = get_existing_summary(uid)
+            if existing:
+                # Rows saved before the conversation_id column existed have it empty.
+                backfill_conversation_id(existing["id"], conversation_id)
+                emit("skip", f"Already in database: {subject}")
+                skipped += 1
+                continue
+
+            attachment_names = get_attachment_names(item)
+
+            duplicate = find_conversation_duplicate(
+                conversation_id, getattr(item, "Subject", ""), attachment_names
+            )
+            if duplicate:
+                emit(
+                    "skip",
+                    f"Forwarded copy of #{duplicate['id']} (same conversation and attachments), "
+                    f"skipping to save quota: {subject}",
+                )
+                skipped += 1
+                continue
+
+            batch_key = (conversation_id, build_duplicate_key(getattr(item, "Subject", ""), attachment_names))
+            if conversation_id and batch_key in accepted_keys:
+                emit(
+                    "skip",
+                    f"Duplicate of '{accepted_keys[batch_key]}' already queued in this batch: {subject}",
+                )
+                skipped += 1
+                continue
+
+            if conversation_id:
+                accepted_keys[batch_key] = subject
+            to_process.append((item, uid))
+
+        if not to_process:
+            emit("done", f"Nothing new to process. ({skipped} email(s) already in database.)", 100)
+            return
+
+        emit("log", f"Processing {len(to_process)} new email(s)...")
+
+        for idx, (item, uid) in enumerate(to_process, start=1):
+            subject = clean_text(getattr(item, "Subject", ""))[:80]
+            progress = int((idx - 1) / len(to_process) * 88)
+            emit("processing", f"[{idx}/{len(to_process)}] {subject}", progress)
+            try:
+                summary = summarize_selected_email(item)
+                if not summary or not summary.strip():
+                    emit("error", f"Empty summary for '{subject}' (LLM returned no content)")
+                    continue
+                save_summary_record(item, uid, summary)
+                emit("success", f"Saved: {subject}", int(idx / len(to_process) * 90))
+            except Exception as exc:
+                emit("error", f"Failed on '{subject}': {exc}")
+
+        emit("done", f"Complete. Processed {len(to_process)} email(s), skipped {skipped}.", 100)
+
+    except Exception as exc:
+        emit("error", f"Unexpected error: {exc}")
+        emit("done", "Fetch stopped due to an unexpected error.", 100)
+    finally:
+        pythoncom.CoUninitialize()
+        loop.call_soon_threadsafe(queue.put_nowait, None)  # sentinel → generator exits
+
+
+@router.post("")
+async def start_fetch(req: FetchRequest):
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+    executor = ThreadPoolExecutor(max_workers=1)
+    bg = loop.run_in_executor(executor, _sync_fetch, req, loop, queue)
+
+    async def event_generator():
+        while True:
+            event = await asyncio.wait_for(queue.get(), timeout=600.0)
+            if event is None:
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        try:
+            await bg
+        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc), 'progress': None}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

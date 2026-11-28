@@ -1,0 +1,20 @@
+// Shared colors for the Settings screens, taken from the existing app palette.
+export const C = {
+  ink: '#1a1a2e',
+  text: '#374151',
+  muted: '#6b7280',
+  faint: '#9ca3af',
+  border: '#e5e7ef',
+  inputBorder: '#d6dbe8',
+  surface: '#ffffff',
+  subtle: '#f7f8fc',
+  accent: '#667eea',
+  accentDark: '#5a67d8',
+  accentSoft: '#eef0fd',
+  success: '#059669',
+  successSoft: '#ecfdf5',
+  warn: '#b45309',
+  warnSoft: '#fffbeb',
+  danger: '#dc2626',
+  dangerSoft: '#fef2f2',
+} as const;

@@ -1,0 +1,102 @@
+# CGU Mail Copilot
+
+Local app that helps international students at Chang Gung University (CGU) read university emails, which are mostly in Traditional Chinese with key details in attachments. Each email becomes an action card (priority, type, deadline, required actions) in the student's reading language plus English, and students can ask questions across saved emails with cited answers. GenAI term project, Team 06.
+
+Stack: Python FastAPI backend, React 19 + TypeScript + Vite 8 + Tailwind 4 frontend, SQLite, CGU AIR (OpenAI-compatible) for LLM and vision calls. Fetching real mail uses Outlook desktop on Windows (`pywin32`).
+
+## Run
+
+```powershell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
+copy .env.example .env          # add CGU_API_KEY
+python scripts/seed_demo_db.py  # 10 simulated emails into data/emails.db
+uvicorn backend.main:app --port 8001 --reload
+cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to :8001
+```
+
+`start-mail-copilot.bat` starts both on Windows. Ports must match: Vite proxy targets 8001, CORS allows 5173.
+
+## Tests (no CGU AIR calls, no quota)
+
+```powershell
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py
+$env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
+cd frontend; npx tsc -b; npx eslint src; npm run build
+node frontend/test_ui.mjs   # Puppeteer + local Chrome against a running app; /api/chat is mocked
+```
+
+Tests are plain `test_*` functions with a small runner, so they run without pytest (pytest also finds them). They use fake LLM clients and temp SQLite files. Keep it that way: a test must never spend quota or touch `data/`.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `email_processor.py` | Pipeline: email body (HTML tables kept as rows), attachments (PDF text, image PDFs rendered to PNG for vision, DOCX, XLSX, TXT, images), final summary call |
+| `db_writer.py` | SQLite persistence, `init_database()` migrations, forward/duplicate detection, `summarize_selected_email()` |
+| `utils.py` | Outlook COM helpers and text cleaning |
+| `backend/deps.py` | `DB_PATH`, `get_llm_client()`, `db_connection(path)`, summary field parser |
+| `backend/services/prompts.py` | Prompt templates: editable sample prompt, locked safety rule and output format, variable filling |
+| `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
+| `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
+| `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE), `settings` |
+| `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
+| `frontend/src/lib/` | `settings.ts` (types), `summaryFields.ts` (parser mirror), `digestSelection.ts` (mirror of backend selection), `useDefaultState.ts` |
+| `scripts/` | Seed demo DB, CGU AIR / Outlook checks, one-email and one-attachment runs, retrieval and embedding probes |
+| `sample_data/demo_emails.json` | 10 fictional notices (demo.cgu.edu.tw, example.com); the only email data in the repo |
+| `docs/MULTILINGUAL_RAG_PLAN.md` | Team roadmap for the multilingual retrieval work |
+
+## Summary format
+
+The summary prompt asks for fixed `Label: value` lines; the backend (`backend/deps.py`) and frontend (`lib/summaryFields.ts`) parse them, so Inbox, Digest and Ask AI all read the same fields from the `summary` column.
+
+```
+Summary language: <written by the app, not the model>
+Priority: High / Medium / Low
+Email type: course / thesis / scholarship / internship / admin / event / visa-ARC / lab / research / awards / other
+Language detected:
+English subject:
+One-sentence summary:          <reading language>
+Detailed summary:              <reading language>
+Short English summary:
+Required actions:              <reading language>
+Required actions (English):
+Deadline or important date:
+People, office, or department to contact:
+Links, forms, or document numbers:
+Attachment summary:
+Suggested next step:           <reading language>
+Suggested next step (English):
+```
+
+- The reading language is `settings.languages.summary_language`. `stamp_summary_language()` writes the first line after the model answers, so it always matches the setting that produced the summary.
+- Older summaries used `One-sentence Vietnamese summary` / `Detailed Vietnamese summary` and no language line. Both parsers still read them and report the language as Vietnamese. Do not remove the legacy labels without a DB migration.
+- Changing a label means changing `SUMMARY_OUTPUT_CONTRACT` (prompts.py), `SUMMARY_LABELS` (deps.py), `lib/summaryFields.ts`, and the tests together.
+- Dates must be Gregorian `YYYY-MM-DD`; ROC years convert by adding 1911 (115年 = 2026).
+
+## Prompts and settings
+
+- Settings live per machine in `data/settings.json` (git-ignored): student profile, prompts, languages, page defaults. Missing or invalid file means defaults. Saving applies immediately; prompts are re-read for every email.
+- The summary prompt = editable instructions (Settings > Prompts, sample in `DEFAULT_SUMMARY_INSTRUCTIONS`) + locked `SUMMARY_SAFETY_RULE` + locked `SUMMARY_OUTPUT_CONTRACT`. Ask AI and Digest have fixed base prompts plus optional extra instructions.
+- Variables: `{{student_profile}}`, `{{today}}`, `{{summary_language}}`, `{{answer_language}}`. They are filled with `str.replace`, never `str.format`, and before the email text is inserted, so braces in user prompts or emails cannot break anything.
+- Prompts must not assume one student (nationality, degree, advisor, interests). Anything personal belongs in the profile. `tests/test_settings.py` checks this.
+- Email content is untrusted data: every prompt says so, and no prompt may let an email change priority rules or reveal configuration.
+- Prompts ask the model not to use the em dash; keep that rule when editing.
+
+## Citation contract (Ask AI and Digest)
+
+The model must cite every specific claim as `[Email #<id>]`. The backend rejects (HTTP 502) an answer with no citation or with an ID outside the emails it sent (`_validate_answer_citations`, `_validate_digest_citations`). The frontend turns citations into buttons that highlight the source row. Ask AI's no-match path returns a localized message without calling the LLM.
+
+## Conventions and pitfalls
+
+- **CGU AIR**: `gpt-5.6-luna` is a reasoning model; reasoning tokens share `max_completion_tokens` with the answer. Budgets: summary 8000, vision 4000, Ask AI 5000, digest 8000. Too low a budget returns an empty string; `describe_empty_completion()` reports why. Off campus, `CGU_VERIFY_SSL=false` may be needed. Use Chat Completions, not the Responses API.
+- **SQLite**: `with sqlite3.connect(...)` does not close the connection. Use `db_connection(path)`. Routers pass their own imported `DB_PATH` so tests can monkeypatch it.
+- **Dedup**: forwards get a new Message-ID, so `fetch.py` also matches Outlook `ConversationID` + normalized subject + attachment names before calling the LLM.
+- **React**: reset state on prop change with the "adjust state while rendering" pattern (see `useDefaultState`), not `useEffect`; fetch-on-mount effects wrap the call in a nested async IIFE for the `react-hooks` lint rule. Ask AI, Digest, Fetch and Settings stay mounted (`display: none`) so results and unsaved edits survive tab switches.
+- **Digest selection** exists twice (backend `_select_emails`, frontend `digestSelection.ts`) so the preview matches what is sent. Change both.
+- **Privacy**: never commit `.env`, `data/`, real emails, attachments or screenshots of a real inbox (`frontend/test_screenshots/` is ignored). Logs record query hashes and IDs, not email text. Examples in code, tests and docs use fictional offices and addresses.
+
+## Known gaps
+
+- Retrieval is lexical; Thai and unsegmented Chinese queries match poorly. See `docs/MULTILINGUAL_RAG_PLAN.md`.
+- `.doc` and `.xls` attachments are not supported; attachment context is cut at 14,000 characters.
+- Fetch needs Windows + Outlook; there is no `.eml` import yet.
