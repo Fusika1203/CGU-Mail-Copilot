@@ -8,11 +8,11 @@ export function Card({ title, description, action, children }: {
   title: string; description?: ReactNode; action?: ReactNode; children: ReactNode;
 }) {
   return (
-    <section style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: '20px 22px', marginBottom: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-        <div>
-          <h3 style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>{title}</h3>
-          {description && <p style={{ fontSize: 13, color: C.muted, marginTop: 4, lineHeight: 1.55, maxWidth: 720 }}>{description}</p>}
+    <section style={{ background: C.surface, borderRadius: 8, padding: '20px 22px', marginBottom: 16, border: '1px solid var(--line)' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+          <h3 style={{ fontSize: 17, fontWeight: 700, color: C.ink }}>{title}</h3>
+          {description && <p style={{ fontSize: 14, color: C.muted, marginTop: 4, lineHeight: 1.55, maxWidth: 720 }}>{description}</p>}
         </div>
         {action}
       </div>
@@ -100,7 +100,7 @@ export function Toggle({ label, description, checked, onChange }: {
         onClick={() => onChange(!checked)}
         style={{
           flexShrink: 0, width: 44, height: 26, borderRadius: 13, border: 'none', cursor: 'pointer', position: 'relative',
-          background: checked ? C.accent : '#cbd2e1', transition: 'background 160ms ease-out',
+          background: checked ? C.accent : 'var(--line-strong)', transition: 'background 160ms ease-out',
         }}
       >
         <span style={{

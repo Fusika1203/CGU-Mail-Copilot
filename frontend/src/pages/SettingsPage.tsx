@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, MessageSquareText, PlugZap, Save, Settings, SlidersHorizontal, TriangleAlert, UserRound } from 'lucide-react';
+import { CheckCircle2, Loader2, MessageSquareText, PlugZap, Save, SlidersHorizontal, TriangleAlert, UserRound } from 'lucide-react';
 import { sameSettings, type AppSettings, type SettingsEnvelope } from '../lib/settings';
 import ProfileSection from '../components/settings/ProfileSection';
 import PromptsSection from '../components/settings/PromptsSection';
@@ -52,8 +52,8 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload }: 
 
   if (!envelope || !draft) {
     return (
-      <div style={{ padding: 28 }}>
-        <div style={{ background: 'white', border: `1px solid ${C.border}`, borderRadius: 14, padding: 24, maxWidth: 560 }}>
+      <div className="page">
+        <div className="surface surface-pad" style={{ maxWidth: 560 }}>
           {loadError ? (
             <>
               <p style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, color: C.danger, fontSize: 14 }}>
@@ -99,16 +99,13 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload }: 
   };
 
   return (
-    <div className="settings-page">
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-        <div style={{ width: 40, height: 40, borderRadius: 10, background: 'linear-gradient(135deg, #667eea, #764ba2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Settings size={20} color="white" aria-hidden="true" />
-        </div>
+    <div className="page settings-page">
+      <div className="page-head">
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 800, color: C.ink }}>Settings</h1>
-          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>Your profile, prompts and default options. Saved on this computer only.</p>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-lede">Who the assistant works for, how it writes, and what each page starts with. Saved on this computer only.</p>
         </div>
-      </header>
+      </div>
 
       <div className="settings-layout">
         <nav aria-label="Settings sections" className="settings-nav">
@@ -125,7 +122,7 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload }: 
                 </span>
                 {changed[s.id] && <span className="settings-dot" title="Unsaved changes" style={{ marginLeft: 'auto' }} />}
                 {s.id === 'connection' && !envelope.status.api_key_configured && (
-                  <TriangleAlert size={14} color={C.warn} aria-label="API key missing" style={{ marginLeft: 'auto' }} />
+                  <span className="attention-dot" role="img" aria-label="API key missing" style={{ marginLeft: 'auto' }} />
                 )}
               </button>
             );
@@ -157,11 +154,11 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload }: 
       <div className="settings-savebar" role="region" aria-label="Save settings">
         <div role="status" aria-live="polite" style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           {saveState === 'saving' && <><Loader2 size={15} className="settings-spin" aria-hidden="true" /> Saving…</>}
-          {saveState === 'saved' && <span style={{ color: C.success, display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={15} aria-hidden="true" /> Saved. New emails, Ask AI and Digest use these settings now.</span>}
-          {saveState === 'error' && <span style={{ color: C.danger, display: 'flex', alignItems: 'center', gap: 6 }}><TriangleAlert size={15} aria-hidden="true" /> {saveError}</span>}
+          {saveState === 'saved' && <span style={{ color: 'var(--ok)', display: 'flex', alignItems: 'center', gap: 6 }}><CheckCircle2 size={15} aria-hidden="true" /> Saved. New emails, Ask AI and Digest use these settings now.</span>}
+          {saveState === 'error' && <span style={{ color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: 6 }}><TriangleAlert size={15} aria-hidden="true" /> {saveError}</span>}
           {saveState === 'idle' && (dirty
-            ? <span style={{ color: C.warn, fontWeight: 600 }}>You have unsaved changes.</span>
-            : <span style={{ color: C.faint }}>All changes saved.</span>)}
+            ? <span style={{ color: 'var(--warn)', fontWeight: 600 }}>You have unsaved changes.</span>
+            : <span style={{ color: 'var(--ink-3)' }}>All changes saved.</span>)}
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
           <Button onClick={() => { setDraft(saved); setSaveState('idle'); }} disabled={!dirty || saveState === 'saving'}>Discard</Button>
@@ -180,22 +177,24 @@ function SettingsStyles() {
   return (
     <style>{`
       /* 60px = TopNav height: the page fills the viewport so the save bar always sits at the bottom. */
-      .settings-page { padding: 24px 28px 0; max-width: 1180px; margin: 0 auto; min-height: calc(100vh - 60px); display: flex; flex-direction: column; }
+      .settings-page { max-width: 1240px; padding-bottom: 0; min-height: calc(100dvh - var(--header-h) - var(--tabbar-h)); display: flex; flex-direction: column; }
       .settings-layout { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
       .settings-nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
-      .settings-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: ${C.text}; cursor: pointer; text-align: left; transition: background 150ms ease-out, border-color 150ms ease-out; }
-      .settings-nav-btn:hover { background: #e9ecf6; }
-      .settings-nav-btn.is-active { background: white; border-color: ${C.border}; color: ${C.accentDark}; box-shadow: 0 1px 3px rgba(26,26,46,0.06); }
-      .settings-nav-hint { font-size: 12px; color: ${C.faint}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+      .settings-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--ink); cursor: pointer; text-align: left; transition: background 150ms ease-out, border-color 150ms ease-out; }
+      .settings-nav-btn:hover { background: var(--surface-3); }
+      .settings-nav-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+      .settings-nav-btn.is-active .settings-nav-hint { color: var(--ink-3); }
+      .settings-nav-hint { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
       .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
-      .settings-input { width: 100%; padding: 9px 12px; border: 1px solid ${C.inputBorder}; border-radius: 8px; font-size: 13px; color: ${C.ink}; background: white; font-family: inherit; transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+      .settings-input { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid ${C.inputBorder}; border-radius: 5px; font-size: 14.5px; color: ${C.ink}; background: white; font-family: inherit; transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+       select.settings-input { appearance: none; padding-right: 36px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2344474a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E") no-repeat right 13px center; }
       .settings-input::placeholder { color: ${C.faint}; }
-      .settings-input:focus-visible, .settings-tags:focus-within { outline: none; border-color: ${C.accent}; box-shadow: 0 0 0 3px rgba(102,126,234,0.2); }
+      .settings-input:focus-visible, .settings-tags:focus-within { outline: none; border-color: ${C.accent}; box-shadow: 0 0 0 3px rgba(31,58,95,0.18); }
       .settings-mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12.5px; line-height: 1.6; resize: vertical; tab-size: 2; }
       .settings-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 5px 8px; border: 1px solid ${C.inputBorder}; border-radius: 8px; background: white; transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
       .settings-chip-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: none; background: transparent; color: inherit; cursor: pointer; }
-      .settings-chip-x:hover { background: rgba(90,103,216,0.15); }
-      .settings-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 150ms ease-out, border-color 150ms ease-out, opacity 150ms; }
+      .settings-chip-x:hover { background: rgba(31,58,95,0.15); }
+      .settings-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 5px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 150ms ease-out, border-color 150ms ease-out, opacity 150ms; }
       .settings-btn:disabled { opacity: 0.45; cursor: not-allowed; }
       .settings-btn-primary { background: ${C.accent}; color: white; border: 1px solid ${C.accent}; }
       .settings-btn-primary:hover:not(:disabled) { background: ${C.accentDark}; }
@@ -204,12 +203,12 @@ function SettingsStyles() {
       .settings-btn-ghost { background: transparent; color: ${C.accentDark}; border: 1px solid transparent; padding: 0 10px; }
       .settings-btn-ghost:hover:not(:disabled) { background: ${C.accentSoft}; }
       .settings-btn:focus-visible, .settings-nav-btn:focus-visible, .settings-segment:focus-visible, .settings-var:focus-visible, .settings-switch:focus-visible, .settings-chip-x:focus-visible, .settings-details summary:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
-      .settings-segmented { display: inline-flex; gap: 4px; padding: 4px; background: #e6e9f3; border-radius: 10px; margin-bottom: 16px; }
-      .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 16px; border: none; border-radius: 7px; background: transparent; color: ${C.muted}; font-size: 13px; font-weight: 600; cursor: pointer; }
-      .settings-segment.is-active { background: white; color: ${C.accentDark}; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-      .settings-dot { width: 7px; height: 7px; border-radius: 50%; background: ${C.warn}; flex-shrink: 0; }
+      .settings-segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-3); border-radius: 7px; margin-bottom: 16px; }
+      .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 16px; border: none; border-radius: 5px; background: transparent; color: var(--ink-3); font-size: 14px; font-weight: 600; cursor: pointer; }
+      .settings-segment.is-active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+      .settings-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); flex-shrink: 0; }
       .settings-var { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px dashed ${C.accent}; background: ${C.accentSoft}; color: ${C.accentDark}; cursor: pointer; }
-      .settings-var:hover { background: #e2e6fc; }
+      .settings-var:hover { background: #dce6f2; }
       .settings-details { margin-top: 14px; border-top: 1px solid ${C.border}; padding-top: 10px; }
       .settings-details summary { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: ${C.text}; cursor: pointer; list-style: none; padding: 4px 0; }
       .settings-details summary::-webkit-details-marker { display: none; }
@@ -220,13 +219,14 @@ function SettingsStyles() {
       .settings-result-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; padding: 9px 12px; }
       .settings-status-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid ${C.border}; }
       .settings-status-row:last-child { border-bottom: none; }
-      .settings-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 8px -28px 0; padding: 12px 28px; background: rgba(255,255,255,0.96); backdrop-filter: blur(6px); border-top: 1px solid ${C.border}; }
+      .settings-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin: 8px -28px 0; padding: 12px 28px; background: var(--surface); color: var(--ink); border-top: 1px solid var(--line); }
+      @media (max-width: 860px) { .settings-savebar { margin: 8px -14px 0; padding: 10px 14px; } }
       .settings-spin { animation: spin 0.9s linear infinite; }
       .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
       @media (max-width: 980px) {
         .settings-layout { grid-template-columns: minmax(0, 1fr); }
-        .settings-nav { position: static; flex-direction: row; overflow-x: auto; }
-        .settings-nav-btn { width: auto; flex-shrink: 0; }
+        .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+        .settings-nav-btn { width: auto; flex: 1 1 calc(50% - 4px); min-height: 46px; }
         .settings-nav-hint { display: none; }
       }
       @media (max-width: 760px) {

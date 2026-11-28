@@ -1,0 +1,182 @@
+// Shared helpers for the notice-board UI: priority and type metadata, deadline
+// parsing into board lanes, and small text utilities used by several pages.
+import type { Email, EmailType, Priority } from '../types';
+
+export const PRIORITIES: Priority[] = ['High', 'Medium', 'Low'];
+
+export const PRIORITY_META: Record<Priority, { label: string; hint: string }> = {
+  High:   { label: 'High',   hint: 'Act on this soon' },
+  Medium: { label: 'Medium', hint: 'Worth a look this week' },
+  Low:    { label: 'Low',    hint: 'For reference' },
+};
+
+export type TypeGroup = 'academic' | 'money' | 'admin' | 'career' | 'other';
+
+export const TYPE_META: Record<EmailType, { label: string; group: TypeGroup }> = {
+  course:       { label: 'Course',      group: 'academic' },
+  thesis:       { label: 'Thesis',      group: 'academic' },
+  research:     { label: 'Research',    group: 'academic' },
+  lab:          { label: 'Lab',         group: 'academic' },
+  scholarship:  { label: 'Scholarship', group: 'money' },
+  awards:       { label: 'Awards',      group: 'money' },
+  admin:        { label: 'Admin',       group: 'admin' },
+  'visa-arc':   { label: 'Visa / ARC',  group: 'admin' },
+  internship:   { label: 'Internship',  group: 'career' },
+  event:        { label: 'Event',       group: 'career' },
+  other:        { label: 'Other',       group: 'other' },
+};
+
+export const EMAIL_TYPES = Object.keys(TYPE_META) as EmailType[];
+
+/** Convert ROC calendar dates (115年12月15日) to Gregorian YYYY-MM-DD. */
+export function convertRoc(text: string): string {
+  return text.replace(/(\d{2,3})年(\d{1,2})月(\d{1,2})日/g, (_, y, m, d) =>
+    `${parseInt(y) + 1911}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+  );
+}
+
+/** One item per line; strips leading "- " / "• " bullets. */
+export function splitItems(text: string): string[] {
+  return text.split('\n').map(line => line.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean);
+}
+
+export function cleanSenderEmail(raw: string): string {
+  const match = raw.match(/[\w.+%-]+@[\w.-]+\.[a-z]{2,}/i);
+  return match ? match[0] : '';
+}
+
+export function requiresAction(email: Email): boolean {
+  const v = email.requiredActions.trim().toLowerCase();
+  return v !== '' && v !== 'no action required';
+}
+
+const EMPTY_VALUES = new Set(['', 'not specified', 'none', 'n/a', 'no action required']);
+export function isEmptyValue(v: string | null | undefined): boolean {
+  return !v || EMPTY_VALUES.has(v.trim().toLowerCase());
+}
+
+// ── Dates ─────────────────────────────────────────────────────────────────────
+
+const DAY = 86_400_000;
+
+function startOfDay(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function parseYmd(s: string): number {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+
+export interface Due {
+  /** YYYY-MM-DD of the date that matters now. */
+  iso: string;
+  /** Whole days from today; negative when past. */
+  days: number;
+  /** How many dates the notice mentions. */
+  count: number;
+}
+
+/** The date that matters on a notice: the first one still ahead, else the last one passed. */
+export function dueOf(email: Email, today = new Date()): Due | null {
+  if (isEmptyValue(email.deadline)) return null;
+  const dates = [...new Set(convertRoc(email.deadline ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [])].sort();
+  if (dates.length === 0) return null;
+  const t0 = startOfDay(today);
+  const upcoming = dates.find(d => parseYmd(d) >= t0);
+  const iso = upcoming ?? dates[dates.length - 1];
+  return { iso, days: Math.round((parseYmd(iso) - t0) / DAY), count: dates.length };
+}
+
+export function dueLabel(due: Due): string {
+  if (due.days === 0) return 'Today';
+  if (due.days === 1) return 'Tomorrow';
+  if (due.days > 1) return `in ${due.days} days`;
+  if (due.days === -1) return 'Yesterday';
+  return `${-due.days} days ago`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "Dec 15" plus weekday, for the removal slip. */
+export function shortDate(iso: string): { day: string; weekday: string; year: string } {
+  const t = new Date(parseYmd(iso));
+  return { day: `${MONTHS[t.getMonth()]} ${t.getDate()}`, weekday: WEEKDAYS[t.getDay()], year: String(t.getFullYear()) };
+}
+
+/** Received time as "Nov 27, 09:12"; falls back to the raw string. */
+export function receivedLabel(ts: string): string {
+  const d = new Date(ts.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1'));
+  if (isNaN(d.getTime())) return ts.slice(0, 16);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export function receivedIso(ts: string): string {
+  const d = new Date(ts.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1'));
+  if (isNaN(d.getTime())) return ts.slice(0, 16);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// ── Lanes ─────────────────────────────────────────────────────────────────────
+
+export type LaneId = 'week' | 'later' | 'undated' | 'done';
+
+export const LANES: { id: LaneId; title: string; empty: string }[] = [
+  { id: 'week',    title: 'This week',       empty: 'Nothing due in the next 7 days.' },
+  { id: 'later',   title: 'Coming up',       empty: 'No later dates on the board.' },
+  { id: 'undated', title: 'No date given',   empty: 'Every notice has a date.' },
+  { id: 'done',    title: 'Done',            empty: 'Mark a notice done and it moves here.' },
+];
+
+const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
+
+export function laneOf(email: Email, done: boolean, today = new Date()): LaneId {
+  if (done) return 'done';
+  const due = dueOf(email, today);
+  if (!due) return 'undated';
+  // Past dates that still ask for action stay in front of the student.
+  if (due.days < 0) return requiresAction(email) ? 'week' : 'later';
+  return due.days <= 7 ? 'week' : 'later';
+}
+
+export function sortForLane(a: Email, b: Email, today = new Date()): number {
+  const p = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+  const da = dueOf(a, today)?.days ?? 9999;
+  const db = dueOf(b, today)?.days ?? 9999;
+  if (da !== db && Math.sign(da) === Math.sign(db)) return da - db || p;
+  return p || da - db || b.receivedTime.localeCompare(a.receivedTime);
+}
+
+// ── Text ──────────────────────────────────────────────────────────────────────
+
+/** Split text into plain strings and URLs so links can be rendered as anchors. */
+export function linkParts(text: string): { text: string; href?: string }[] {
+  const parts: { text: string; href?: string }[] = [];
+  const re = /https?:\/\/[^\s)）,，。]+/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index! > last) parts.push({ text: text.slice(last, m.index) });
+    parts.push({ text: m[0], href: m[0] });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}
+
+export const LANGUAGE_OPTIONS: { label: string; api: string; code: string }[] = [
+  { label: 'Tiếng Việt', api: 'Vietnamese', code: 'VI' },
+  { label: 'English', api: 'English', code: 'EN' },
+  { label: '中文（繁體）', api: 'Traditional Chinese', code: 'ZH' },
+  { label: '日本語', api: 'Japanese', code: 'JA' },
+  { label: '한국어', api: 'Korean', code: 'KO' },
+  { label: 'ภาษาไทย', api: 'Thai', code: 'TH' },
+  { label: 'Bahasa Indonesia', api: 'Indonesian', code: 'ID' },
+  { label: 'Français', api: 'French', code: 'FR' },
+  { label: 'Deutsch', api: 'German', code: 'DE' },
+  { label: 'हिन्दी', api: 'Hindi', code: 'HI' },
+];
+
+export function languageLabel(api: string): string {
+  return LANGUAGE_OPTIONS.find(l => l.api === api)?.label ?? api;
+}
