@@ -1,10 +1,11 @@
 import { Check, Paperclip } from 'lucide-react';
 import type { Email } from '../../types';
-import { TYPE_META, dueLabel, dueOf, shortDate, type Due } from '../../lib/notice';
+import { TYPE_META, dueLabel, dueOf, requiresAction, shortDate, splitItems, type Due } from '../../lib/notice';
 import Seal from './Seal';
 import NoBreakDates from '../NoBreakDates';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const CJK = /[㐀-鿿豈-﫿]/;
 
 /** Mail-list time: HH:MM today, otherwise "Nov 27". */
 function listTime(ts: string): string {
@@ -16,7 +17,7 @@ function listTime(ts: string): string {
 }
 
 export function DueBadge({ due }: { due: Due | null }) {
-  if (!due) return null;
+  if (!due) return <span className="due-badge is-none">No date</span>;
   const tone = due.days < 0 ? 'is-overdue' : due.days <= 3 ? 'is-soon' : '';
   return (
     <span className={`due-badge num ${tone}`}>
@@ -24,6 +25,17 @@ export function DueBadge({ due }: { due: Due | null }) {
       <span className="due-badge-rel">· {dueLabel(due)}</span>
     </span>
   );
+}
+
+/** What the row leads with: what the email is about, in the student's reading language.
+ *  The same sentence opens the email card, so the row and the card always match. */
+function rowHeadline(e: Email): string {
+  return e.oneLineSummary || e.summaryEN || e.subjectEN || e.subject;
+}
+
+/** The first thing to do, shown under the headline as "Next: ...". */
+function rowNext(e: Email): string {
+  return requiresAction(e) ? splitItems(e.requiredActions)[0] ?? '' : '';
 }
 
 interface MailListProps {
@@ -40,7 +52,10 @@ export default function MailList({ emails, doneIds, selectedId, onOpen }: MailLi
         const type = TYPE_META[e.emailType] ?? TYPE_META.other;
         const due = dueOf(e);
         const done = doneIds.has(e.id);
-        const title = e.subjectEN || e.summaryEN || e.subject;
+        const subject = e.subjectEN || e.subject;
+        const headline = rowHeadline(e);
+        const next = rowNext(e);
+        const label = `${headline}. ${done ? 'Done' : due ? `${due.days < 0 ? 'Overdue' : 'Due'} ${shortDate(due.iso).day}, ${dueLabel(due)}` : 'No date'}. ${e.priority} priority. ${subject}`;
         return (
           <li key={e.id}>
             <button
@@ -48,25 +63,27 @@ export default function MailList({ emails, doneIds, selectedId, onOpen }: MailLi
               id={`notice-${e.id}`}
               className={`row pri-${e.priority.toLowerCase()} ${done ? 'is-done' : ''}`}
               aria-current={e.id === selectedId ? 'true' : undefined}
+              aria-label={label}
               onClick={() => onOpen(e.id)}
             >
               <span className="row-mark"><Seal priority={e.priority} size="sm" /></span>
               <span className="row-main">
                 <span className="row-top">
-                  <span className="row-from">{e.senderName}</span>
+                  {done ? <span className="done-badge"><Check size={13} aria-hidden="true" /> Done</span> : <DueBadge due={due} />}
                   <span className="row-time num">{listTime(e.receivedTime)}</span>
                 </span>
-                <span className="row-subject"><NoBreakDates text={title} /></span>
-                {(e.oneLineSummary || e.summaryEN) && <span className="row-preview">{e.oneLineSummary || e.summaryEN}</span>}
+                <span className="row-subject"><NoBreakDates text={headline} /></span>
+                {next && !done
+                  ? <span className="row-preview row-next"><span className="row-next-label">Next:</span> <NoBreakDates text={next} /></span>
+                  : subject && subject !== headline && <span className="row-preview"><NoBreakDates text={subject} /></span>}
                 <span className="row-tags">
-                  {done ? <span className="done-badge"><Check size={13} aria-hidden="true" /> Done</span> : <DueBadge due={due} />}
+                  <span className="row-from" lang={CJK.test(e.senderName) ? 'zh-Hant' : undefined}>{e.senderName}</span>
                   <span className={`type-chip g-${type.group}`}>{type.label}</span>
                   {e.attachments.length > 0 && (
                     <span className="row-clip" title={`${e.attachments.length} attachment${e.attachments.length === 1 ? '' : 's'}`}>
                       <Paperclip size={13} aria-hidden="true" />{e.attachments.length}
                     </span>
                   )}
-                  <span className="sr-only">{e.priority} priority</span>
                 </span>
               </span>
             </button>

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { CircleAlert, CornerDownLeft, FileSearch, History, Loader2, MessageSquarePlus, RefreshCw, RotateCcw, SendHorizontal } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowLeft, CircleAlert, CornerDownLeft, FileSearch, History, Loader2, MessageSquarePlus, RefreshCw, RotateCcw, SendHorizontal } from 'lucide-react';
 import type { Email } from '../types';
 import { useDefaultState } from '../lib/useDefaultState';
 import { LANGUAGE_OPTIONS, TYPE_META, dueLabel, dueOf } from '../lib/notice';
@@ -75,6 +75,9 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
   const [turns, setTurns] = useState<ConversationTurn[]>(() => loadAskAISession()?.turns ?? []);
   const [loading, setLoading] = useState(false);
   const [highlightedSourceId, setHighlightedSourceId] = useState<number | null>(null);
+  // Phones: a tapped citation opens its source in a bottom sheet instead of scrolling away from the answer.
+  const [sheetId, setSheetId] = useState<number | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const questionRef = useRef<HTMLTextAreaElement>(null);
   const answerRef = useRef<HTMLElement>(null);
 
@@ -82,6 +85,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
   const retrievedEmails = useMemo(() => emailIdsUsed.map(id => emailById.get(id)).filter((e): e is Email => e !== undefined), [emailById, emailIdsUsed]);
   const retrievalById = useMemo(() => new Map(retrieval.map(r => [r.email_id, r])), [retrieval]);
   const earlierTurns = turns.slice(0, -1).reverse();
+  const citedIds = useMemo(() => new Set([...answer.matchAll(/\[Email\s+#(\d+)\]/gi)].map(m => Number(m[1]))), [answer]);
   const currentTurn = turns[turns.length - 1];
 
   const focusQuestion = () => {
@@ -89,10 +93,33 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
     questionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
+  const closeSheet = () => {
+    const id = sheetId;
+    setSheetId(null);
+    // Return focus to the pin that opened the sheet.
+    if (id != null) window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`.ask-prose .pin[aria-label="Source: email ${id}"]`)?.focus());
+  };
+
+  useEffect(() => {
+    if (sheetId == null) return;
+    sheetRef.current?.focus();
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') closeSheet(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const showSource = (emailId: number) => {
     if (!emailById.has(emailId)) return;
     setHighlightedSourceId(emailId);
-    window.setTimeout(() => document.getElementById(`ask-ai-source-${emailId}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0);
+    if (window.matchMedia('(max-width: 860px)').matches) {
+      setSheetId(emailId);
+      return;
+    }
+    window.setTimeout(() => {
+      const el = document.getElementById(`ask-ai-source-${emailId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      el?.focus({ preventScroll: true });
+    }, 0);
   };
 
   const handleAsk = async () => {
@@ -147,17 +174,8 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
 
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-  return (
-    <div className="page ask">
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">Ask AI</h1>
-          <p className="page-lede">Ask anything about your saved emails, in any of 10 languages. Answers come only from those emails, and every claim is pinned to the notice it came from.</p>
-        </div>
-      </div>
-
-      <div className="ask-layout">
-        <div className="ask-main">
+  const hasConversation = turns.length > 0;
+  const composer = (
           <section className="surface surface-pad ask-composer" aria-label="Ask a question">
             <label className="ask-q-label" htmlFor="ask-ai-question">
               {turns.length > 0 && requestState === 'matched' ? 'Ask a follow-up' : 'Your question'}
@@ -168,15 +186,19 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
               onChange={e => setQuestion(e.target.value)} onKeyDown={onKeyDown}
               placeholder="For example: When is the scholarship deadline, and what do I need to submit?"
             />
-            <div className="ask-examples" role="group" aria-label="Example questions">
+            {turns.length === 0 && <div className="ask-examples" role="group" aria-label="Example questions">
               {EXAMPLE_QUESTIONS.map(ex => (
                 <button key={ex.value} type="button" className="ask-example" onClick={() => { setQuestion(ex.value); questionRef.current?.focus(); }}>
                   <span className="ask-example-code">{ex.code}</span><span lang={ex.lang}>{ex.label}</span>
                 </button>
               ))}
-            </div>
+            </div>}
 
-            <div className="ask-options">
+            <details className="ask-options">
+              <summary className="ask-options-summary">
+                Options <span className="num">· answer in {LANGUAGE_OPTIONS.find(l => l.api === lang)?.label ?? lang} · read up to {contextSize} {contextSize === 1 ? 'email' : 'emails'}</span>
+              </summary>
+              <div className="ask-options-body">
               <div>
                 <label className="label" htmlFor="ask-ai-language">Answer in</label>
                 <select id="ask-ai-language" className="select" value={lang} onChange={e => setLang(e.target.value)}>
@@ -189,9 +211,10 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
                 </label>
                 <input id="ask-ai-source-limit" className="range" type="range" min={1} max={10} value={contextSize}
                   onChange={e => setContextSize(Number(e.target.value))} aria-describedby="ask-ai-source-hint" />
-                <p id="ask-ai-source-hint" className="hint">5 suits most questions. More emails give more context but use more tokens.</p>
+                <p id="ask-ai-source-hint" className="hint">Fewer emails for a specific question, more for a broad one. More emails use more of your CGU AIR quota.</p>
               </div>
-            </div>
+              </div>
+            </details>
 
             <div className="ask-submit-row">
               <span className="hint ask-shortcut"><CornerDownLeft size={14} aria-hidden="true" /> {isMac ? '⌘' : 'Ctrl'} + Enter to send <span className="num">· {question.length}/1000</span></span>
@@ -200,6 +223,20 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
               </button>
             </div>
           </section>
+  );
+
+  return (
+    <div className="page ask">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Ask AI</h1>
+          <p className="page-lede">Ask anything about your saved emails, in any of 10 languages. Answers come only from those emails, and every claim is pinned to the notice it came from.</p>
+        </div>
+      </div>
+
+      <div className="ask-layout">
+        <div className="ask-main">
+          {!hasConversation && composer}
 
           {loading && (
             <section className="surface surface-pad ask-answer" role="status" aria-label="Working on your answer">
@@ -241,7 +278,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
             <section ref={answerRef} className="surface ask-answer ask-answer-sheet" aria-live="polite" aria-labelledby="ask-answer-title">
               <div className="ask-answer-head">
                 <h2 id="ask-answer-title" className="surface-title">Answer</h2>
-                <span className="ask-answer-meta num">From {retrievedEmails.length} saved {retrievedEmails.length === 1 ? 'email' : 'emails'} · {LANGUAGE_OPTIONS.find(l => l.api === lang)?.label ?? lang}</span>
+                <span className="ask-answer-meta num">Cites {citedIds.size} of {retrievedEmails.length} {retrievedEmails.length === 1 ? 'email' : 'emails'} it read · {LANGUAGE_OPTIONS.find(l => l.api === lang)?.label ?? lang}</span>
               </div>
               {currentTurn && <blockquote className="ask-recap">{currentTurn.question}</blockquote>}
               <div className="prose ask-prose">{renderMarkdown(answer, showSource)}</div>
@@ -253,6 +290,8 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
               </div>
             </section>
           )}
+
+          {hasConversation && composer}
 
           {earlierTurns.length > 0 && (
             <section className="ask-history" aria-labelledby="ask-history-title">
@@ -286,11 +325,11 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
                   const due = dueOf(email);
                   const type = TYPE_META[email.emailType] ?? TYPE_META.other;
                   return (
-                    <li key={email.id} id={`ask-ai-source-${email.id}`}
+                    <li key={email.id} id={`ask-ai-source-${email.id}`} tabIndex={-1}
                       className={`source surface g-${type.group} ${highlightedSourceId === email.id ? 'is-highlighted' : ''}`}>
                       <div className="source-top">
                         <span className="num">#{email.id} · {type.label}</span>
-                        <span className="source-rel">{relevanceLabel(index)}</span>
+                        <span className={`source-rel ${citedIds.has(email.id) ? 'is-cited' : ''}`}>{citedIds.has(email.id) ? 'Cited' : 'Read, not cited'} · {relevanceLabel(index)}</span>
                       </div>
                       <p className="source-title"><Seal priority={email.priority} size="sm" /> <span><NoBreakDates text={email.subjectEN || email.subject} /></span></p>
                       {email.subjectEN && email.subjectEN !== email.subject && <p className="source-orig" lang="zh-Hant">{email.subject}</p>}
@@ -329,6 +368,27 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
           </section>
         </aside>
       </div>
+      {sheetId != null && emailById.get(sheetId) && (() => {
+        const e = emailById.get(sheetId)!;
+        const ev = retrievalById.get(e.id);
+        const due = dueOf(e);
+        return (
+          <div className="sheet-backdrop" onClick={closeSheet}>
+            <div className="source-sheet" role="dialog" aria-modal="true" aria-labelledby="source-sheet-title" tabIndex={-1} ref={sheetRef} onClick={ev2 => ev2.stopPropagation()}>
+              <span className="source-sheet-grip" aria-hidden="true" />
+              <p className="source-sheet-meta num">Source · email #{e.id} · {citedIds.has(e.id) ? 'cited in the answer' : 'read, not cited'}</p>
+              <h2 id="source-sheet-title" className="source-sheet-title"><NoBreakDates text={e.subjectEN || e.subject} /></h2>
+              {e.subjectEN && e.subjectEN !== e.subject && <p className="source-orig" lang="zh-Hant">{e.subject}</p>}
+              <p className="source-due num">{due ? `Due ${due.iso} (${dueLabel(due)})` : 'No date given'}</p>
+              {ev?.matched_terms?.length ? <p className="source-terms">{ev.matched_terms.slice(0, 5).map(t => <mark key={t}>{t}</mark>)}</p> : null}
+              <div className="source-sheet-actions">
+                <button type="button" className="btn" onClick={closeSheet}><ArrowLeft size={16} aria-hidden="true" /> Back to answer</button>
+                <button type="button" className="btn btn-primary" onClick={() => { setSheetId(null); onOpenEmail(e.id); }}>Open email</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

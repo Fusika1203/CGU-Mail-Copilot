@@ -11,8 +11,8 @@ export function Card({ title, description, action, children }: {
     <section style={{ background: C.surface, borderRadius: 8, padding: '20px 22px', marginBottom: 16, border: '1px solid var(--line)' }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
         <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <h3 style={{ fontSize: 17, fontWeight: 700, color: C.ink }}>{title}</h3>
-          {description && <p style={{ fontSize: 14, color: C.muted, marginTop: 4, lineHeight: 1.55, maxWidth: 720 }}>{description}</p>}
+          <h2 style={{ fontSize: 16, fontWeight: 650, color: C.ink }}>{title}</h2>
+          {description && <p style={{ fontSize: 14, color: C.muted, marginTop: 4, lineHeight: 1.55, maxWidth: '72ch' }}>{description}</p>}
         </div>
         {action}
       </div>
@@ -35,7 +35,7 @@ export function Field({ label, htmlFor, helper, message, tone = 'warn', children
     <div style={{ gridColumn: full ? '1 / -1' : undefined, minWidth: 0 }}>
       <label htmlFor={htmlFor} style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 6 }}>{label}</label>
       {children}
-      {helper && <p style={{ fontSize: 12, color: C.muted, marginTop: 6, lineHeight: 1.5 }}>{helper}</p>}
+      {helper && <p style={{ fontSize: 12, color: C.muted, marginTop: 6, lineHeight: 1.5, maxWidth: '72ch' }}>{helper}</p>}
       {message && (
         <p role="status" style={{ fontSize: 12, marginTop: 6, lineHeight: 1.5, color: tone === 'danger' ? C.danger : C.warn }}>{message}</p>
       )}

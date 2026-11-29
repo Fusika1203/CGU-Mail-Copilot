@@ -313,7 +313,13 @@ A Well Gray track with 2px padding; options are 30px, 5px radius, ink-2 text. Th
 
 ### Navigation
 - **Desktop:** 36px nav items on Sidebar Gray, 14px/500 ink-2 with a leading line icon; hover Well Gray; current page Selection Wash with Blue Ink at 600. Counts sit right as pills (blue when items are due). Settings and the saved-email count sit at the bottom behind a hairline.
+- **Projector widths (861 to 1199px):** the sidebar collapses to a 64px icon rail. Labels stay as tooltips and accessible names, and the due count becomes a small badge on the Inbox icon.
+- **Keyboard (Inbox):** j / k move, e marks done, / focuses search, Esc closes the email. A hint line sits under the list on desktop.
 - **Phone:** a white bottom tab bar, 60px plus safe area, five icon-over-label items at 11.5px; current item in Mail Blue; a blue badge or dot for attention.
+- **Inbox views:** This week (needs action, due within 7 days, or 21 days for High priority; this alone drives the nav badge), Missed (deadline passed, still needs action, with a Contact-the-office path), Later (later, undated or for information only), Done, All. The selected view shows Blue Ink text and a 2px underline. They stay on one line at every width. Rows lead with the reading-language summary, then "Next:" and the first step.
+- **Email card:** the heading follows the language switch (reading-language one-liner, or the English subject under EN), with the English subject and the Chinese original underneath. For-information emails get "Got it" in the action bar. Reclassify and delete sit folded under "Fix classification or delete" at the bottom.
+- **Fetch:** when Outlook or the CGU AIR key is missing, the form is locked and one line says the rest of the app works from saved emails.
+- **Phone email actions:** a bar fixed above the tab bar (44px targets) with Back, the primary action and the secondary one.
 - **View tabs (Inbox):** text tabs at 13px/600 ink-3 with count pills; selected is Blue Ink with a 2px blue underline.
 
 ### Mail list row (signature)

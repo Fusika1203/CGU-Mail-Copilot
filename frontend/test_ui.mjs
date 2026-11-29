@@ -110,7 +110,8 @@ if (apiEmails.length === 0) {
   check(t3.includes('No saved emails yet'), 'Empty inbox explains next step');
 } else {
   check(await page.$('.list-pane') !== null && await page.$('.read-pane') !== null, 'List pane and reading pane side by side');
-  check(t3.includes('Select an email to see what to do'), 'Reading pane empty state');
+  check(await page.$('.reader') !== null, 'First email of the view opens automatically on wide screens');
+  check(await page.$('.views [aria-pressed="true"]') !== null, 'Views are toggle buttons with a pressed state');
   await clickButton('All', '.views');
   const rows = await page.$$eval('.row', r => r.length);
   check(rows === apiEmails.length, 'All view lists every email', `${rows} rows / ${apiEmails.length}`);
@@ -146,22 +147,36 @@ if (firstId != null) {
   check(card.length > 0, 'Email opens in the reading pane');
   check(card.includes('What you need to do'), 'Required actions shown');
   check(/Deadline|No deadline/.test(card), 'Deadline panel shown');
-  check(card.includes('Classification'), 'Reclassify section present');
-  check(card.includes('Delete from saved emails'), 'Delete present, at the bottom');
+  check(card.includes('Fix classification or delete'), 'Reclassify and delete folded at the bottom');
+  check(!card.includes('Delete from saved emails'), 'Delete hidden until opened');
+  await page.click('.reader .manage > summary');
+  await sleep(150);
+  check((await page.evaluate(() => document.querySelector('.reader')?.innerText ?? '')).includes('Delete from saved emails'), 'Delete shown after opening');
+  await page.click('.reader .manage > summary');
   if (await page.$('.reader-bar .seg')) {
     await clickButton('English', '.reader-bar');
     check((await page.$eval('.reader-bar .seg button:last-child', b => b.getAttribute('aria-pressed'))) === 'true', 'Reading-language / English toggle works');
   } else info('Language toggle', 'summary is English only');
   if (await clickButton('Mark as done', '.reader-bar')) {
     check(await page.$('.reader-done') !== null, 'Mark as done shows Done');
-    check(await page.$(`#notice-${firstId}.is-done`) !== null, 'Row shows the email as done');
+    check(await page.$(`#notice-${firstId}.is-done`) !== null, 'Row stays in the list, shown as done');
+    check((await text()).includes('Marked done'), 'Toast confirms Marked done');
+    check(await page.$('.toast-undo') !== null, 'Toast offers Undo');
+    check(await page.$('.deadline.is-done') !== null || !(await page.$('.deadline-date')), 'Deadline block switches to the done state');
+    check(await page.evaluate(() => document.activeElement?.textContent?.includes('Mark as not done') ?? false), 'Focus moves to Mark as not done');
     await shot('02_done');
     await clickButton('Mark as not done', '.reader-bar');
     check(await page.$('.reader-done') === null, 'Mark as not done restores the email');
   } else info('Mark as done', 'first email needs no action');
-  await page.click('.reader-bar [aria-label="Close email"]');
+  await page.click(`#notice-${firstId}`);
   await sleep(300);
-  check(await page.$('.reader') === null, 'Reading pane closes');
+  await page.keyboard.press('j');
+  await sleep(300);
+  const movedTo = await page.evaluate(() => document.activeElement?.id ?? '');
+  check(movedTo.startsWith('notice-') && movedTo !== `notice-${firstId}`, 'j moves to the next email', movedTo);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check(await page.$('.reader') === null, 'Esc closes the reading pane');
 }
 
 // ─── 5. Ask AI ─────────────────────────────────────────────────────────────────
@@ -252,7 +267,10 @@ check(t7.includes('Live log'), 'Live log panel');
 check(await page.$eval('.fetch-go', b => b.disabled), 'Fetch disabled before quota confirmation');
 await page.evaluate(() => Array.from(document.querySelectorAll('.fetch-form input[type=checkbox]')).at(-1)?.click());
 await sleep(200);
-check(!(await page.$eval('.fetch-go', b => b.disabled)), 'Fetch enabled after confirmation (not clicked)');
+if ((await text()).includes('Fetching is off on this computer')) {
+  check(await page.$eval('.fetch-go', b => b.disabled), 'Fetch stays disabled without Outlook or key');
+  check(await page.$eval('.fetch-fieldset', f => f.disabled), 'Fetch fields locked without Outlook or key');
+} else check(!(await page.$eval('.fetch-go', b => b.disabled)), 'Fetch enabled after confirmation (not clicked)');
 
 // ─── 8. Settings ───────────────────────────────────────────────────────────────
 console.log('\n[8] SETTINGS');

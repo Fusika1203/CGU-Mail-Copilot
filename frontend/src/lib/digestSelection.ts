@@ -42,6 +42,32 @@ export interface DigestSelectionOptions {
   now?: number;                     // epoch ms, injectable for tests
 }
 
+// Overdue notices that still ask for action stay in a digest for this many days.
+// Must match OVERDUE_KEEP_DAYS in backend/routers/digest.py.
+export const OVERDUE_KEEP_DAYS = 30;
+
+function needsAction(e: Email): boolean {
+  const v = (e.requiredActions ?? '').trim().toLowerCase();
+  return v !== '' && v !== 'no action required';
+}
+
+/** Mirror of backend `_due_in_window`: a deadline between today and today + days,
+ *  or one that passed within OVERDUE_KEEP_DAYS on an email that still needs action.
+ *  Calendar days compared in UTC, like the backend. */
+export function dueInWindow(e: Email, days: number | null, now: number): boolean {
+  if (days === null) return true;
+  const t = new Date(now);
+  const today = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate());
+  for (const raw of (e.deadline ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? []) {
+    const [y, m, d] = raw.split('-').map(Number);
+    const delta = Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
+    if (Number.isNaN(delta)) continue;
+    if (delta >= 0 && delta <= days) return true;
+    if (delta < 0 && delta >= -OVERDUE_KEEP_DAYS && needsAction(e)) return true;
+  }
+  return false;
+}
+
 /** Emails passing every filter EXCEPT the priority sort and the cap — i.e. the
  *  "how many match" set. Order is preserved from the input (newest-first). */
 export function matchEmails(emails: Email[], opts: DigestSelectionOptions): Email[] {
@@ -52,9 +78,11 @@ export function matchEmails(emails: Email[], opts: DigestSelectionOptions): Emai
 
   return emails.filter(e => {
     // date range — exclude (not silently keep) when a bounded range can't verify the date
+    // Received in the window, or due in it, or overdue and still needing action.
     if (days !== null) {
       const ms = parseReceived(e.receivedTime);
-      if (ms === null || (now - ms) > days * 86400000) return false;
+      const received = ms !== null && (now - ms) <= days * 86400000;
+      if (!received && !dueInWindow(e, days, now)) return false;
     }
     if (opts.cguOnly) {
       const combined = [e.senderEmail, e.senderName, e.subject, e.originalBody].join(' ').toLowerCase();

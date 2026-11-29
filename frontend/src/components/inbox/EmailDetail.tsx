@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, CalendarClock, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RotateCcw, Trash2, X,
+  ArrowLeft, CalendarClock, Mail, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RotateCcw, Trash2, X,
 } from 'lucide-react';
 import type { Attachment, Email, EmailType, Priority } from '../../types';
 import { parseField, SHORT_LANGUAGE_LABEL } from '../../lib/summaryFields';
 import {
-  EMAIL_TYPES, PRIORITIES, TYPE_META, cleanSenderEmail, convertRoc, dueLabel, dueOf, isEmptyValue,
+  EMAIL_TYPES, LANGUAGE_OPTIONS, PRIORITIES, TYPE_META, cleanSenderEmail, convertRoc, dueLabel, dueOf, isEmptyValue,
   linkParts, receivedLabel, requiresAction, shortDate, splitItems,
 } from '../../lib/notice';
 import Seal from './Seal';
@@ -16,6 +16,8 @@ interface EmailDetailProps {
   onClose: () => void;
   /** Narrow layouts show a Back button instead of a close cross. */
   stacked: boolean;
+  /** Move focus to the title when opened by the student (not when auto-opened). */
+  focusOnOpen?: boolean;
   actionDone: boolean;
   onActionChange: (done: boolean) => void;
   onReclassify: (patch: { priority?: Priority; emailType?: EmailType }) => Promise<boolean>;
@@ -39,7 +41,12 @@ function Lines({ text }: { text: string }) {
 }
 
 /** The reading pane: one email turned into an action card. */
-export default function EmailDetail({ email, onClose, stacked, actionDone, onActionChange, onReclassify, onDelete }: EmailDetailProps) {
+export default function EmailDetail({ email, onClose, stacked, focusOnOpen = false, actionDone, onActionChange, onReclassify, onDelete }: EmailDetailProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const undoneRef = useRef<HTMLButtonElement>(null);
+  const [toggled, setToggled] = useState(false);
+  useEffect(() => { if (focusOnOpen) titleRef.current?.focus(); }, [focusOnOpen]);
+  useEffect(() => { if (toggled && actionDone) undoneRef.current?.focus(); }, [toggled, actionDone]);
   // Reading language first: it is what the student reads to understand. English is one click away.
   const hasLocal = email.summaryLanguage !== 'English' && !!email.detailedSummary;
   const [lang, setLang] = useState<'local' | 'en'>('local');
@@ -83,7 +90,17 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
   const actions = convertRoc(shown === 'en' && email.requiredActionsEN ? email.requiredActionsEN : email.requiredActions);
   const nextStep = convertRoc(shown === 'en' && email.suggestedNextStepEN ? email.suggestedNextStepEN : email.suggestedNextStep);
   const summary = shown === 'en' ? email.summaryEN : email.detailedSummary;
+  // The heading follows the language switch and matches the list row; the English
+  // subject and the Chinese original stay underneath as reference.
+  const heading = shown === 'local' && email.oneLineSummary ? email.oneLineSummary : title;
+  const lede = shown === 'en' ? email.summaryEN : '';
   const localLabel = SHORT_LANGUAGE_LABEL[email.summaryLanguage]?.replace(/\s*\(.+\)$/, '') ?? email.summaryLanguage;
+
+  // An open email whose deadline has passed needs a way forward, not a "done" button.
+  const overdueOpen = !!due && due.days < 0 && needsAction && !actionDone;
+  const contactText = convertRoc(parseField(email.originalBody, 'People, office, or department to contact'));
+  const contactEmail = cleanSenderEmail(contactText) || sender;
+  const contactWho = (isEmptyValue(contactText) ? email.senderName : contactText.split(/[,，(（]/)[0].trim()) || 'the office';
 
   const facts = [
     { label: 'Contact', value: parseField(email.originalBody, 'People, office, or department to contact') },
@@ -96,29 +113,34 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
     <article className="reader" aria-labelledby="reader-title">
       <div className="reader-bar">
         {stacked && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-            <ArrowLeft size={16} aria-hidden="true" /> Inbox
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Back to Inbox">
+            <ArrowLeft size={16} aria-hidden="true" /><span className="bar-long"> Inbox</span>
           </button>
         )}
-        {needsAction && (actionDone ? (
+        {actionDone ? (
           <span className="reader-done">
             <span className="done-badge"><Check size={14} aria-hidden="true" /> Done</span>
-            <button type="button" className="btn btn-sm" onClick={() => onActionChange(false)}>
+            <button ref={undoneRef} type="button" className="btn btn-sm" onClick={() => { setToggled(false); onActionChange(false); }}>
               <RotateCcw size={14} aria-hidden="true" /> Mark as not done
             </button>
           </span>
+        ) : overdueOpen ? (
+          <>
+            {contactEmail && (
+              <a className="btn btn-primary btn-sm" href={`mailto:${contactEmail}?subject=${encodeURIComponent(`About: ${title}`)}`}>
+                <Mail size={15} aria-hidden="true" /> <span className="bar-long">Contact the office</span><span className="bar-short">Contact office</span>
+              </a>
+            )}
+            <button type="button" className={`btn btn-sm ${contactEmail ? '' : 'btn-primary'}`} onClick={() => { setToggled(true); onActionChange(true); }}>
+              <Check size={15} aria-hidden="true" /> <span className="bar-long">I've handled it</span><span className="bar-short">Handled</span>
+            </button>
+          </>
         ) : (
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => onActionChange(true)}>
-            <Check size={15} aria-hidden="true" /> Mark as done
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => { setToggled(true); onActionChange(true); }}>
+            <Check size={15} aria-hidden="true" /> {needsAction ? 'Mark as done' : 'Got it'}
           </button>
-        ))}
+        )}
         <span className="reader-bar-end">
-          {hasLocal && (
-            <span className="seg" role="group" aria-label="Summary language">
-              <button type="button" aria-pressed={shown === 'local'} onClick={() => setLang('local')}>{localLabel}</button>
-              <button type="button" aria-pressed={shown === 'en'} onClick={() => setLang('en')}>English</button>
-            </span>
-          )}
           {!stacked && (
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close email" title="Close">
               <X size={18} aria-hidden="true" />
@@ -129,7 +151,21 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
 
       <div className="reader-body">
         <header className="reader-head">
-          <h1 id="reader-title" className="reader-title"><NoBreakDates text={title} /></h1>
+          <div className="reader-head-top">
+            <h1 id="reader-title" ref={titleRef} tabIndex={-1} className="reader-title"><NoBreakDates text={heading} /></h1>
+            {hasLocal && (
+              <span className="seg reader-lang" role="group" aria-label="Summary language">
+                <button type="button" aria-pressed={shown === 'local'} aria-label={localLabel} onClick={() => setLang('local')}>
+                  <span className="lbl-long">{localLabel}</span><span className="lbl-short">{LANGUAGE_OPTIONS.find(l => l.api === email.summaryLanguage)?.code ?? localLabel}</span>
+                </button>
+                <button type="button" aria-pressed={shown === 'en'} aria-label="English" onClick={() => setLang('en')}>
+                  <span className="lbl-long">English</span><span className="lbl-short">EN</span>
+                </button>
+              </span>
+            )}
+          </div>
+          {lede && <p className="reader-lede"><NoBreakDates text={lede} /></p>}
+          {heading !== title && <p className="reader-original"><NoBreakDates text={title} /></p>}
           {email.subject && email.subject !== title && <p className="reader-original" lang="zh-Hant">{email.subject}</p>}
           <div className="reader-meta">
             <Seal priority={email.priority} withLabel />
@@ -139,12 +175,12 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
           </div>
         </header>
 
-        <section className={`deadline ${due && due.days < 0 ? 'is-overdue' : ''} ${due && due.days >= 0 && due.days <= 3 ? 'is-soon' : ''}`} aria-label="Deadline">
+        <section className={`deadline ${actionDone && needsAction ? 'is-done' : due && due.days < 0 ? 'is-overdue' : due && due.days >= 0 && due.days <= 3 ? 'is-soon' : ''}`} aria-label="Deadline">
           <CalendarClock size={20} aria-hidden="true" />
           <div className="deadline-main">
             {due ? (
               <>
-                <span className="deadline-label">{due.days < 0 ? 'Deadline passed' : 'Deadline'}</span>
+                <span className="deadline-label">{actionDone && needsAction ? 'Done · was due' : due.days < 0 ? 'Deadline passed' : 'Deadline'}</span>
                 <span className="deadline-date num">{shortDate(due.iso).weekday}, {shortDate(due.iso).day}, {shortDate(due.iso).year}</span>
               </>
             ) : (
@@ -157,15 +193,23 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
               <ul className="deadline-all num">{deadlineLines.map((l, i) => <li key={i}>{l}</li>)}</ul>
             )}
           </div>
-          {due && <span className="deadline-rel num">{dueLabel(due)}</span>}
+          {due && !(actionDone && needsAction) && <span className="deadline-rel num">{dueLabel(due)}</span>}
+          {overdueOpen && (
+            <p className="deadline-missed">
+              Missed it? Late submissions are often refused, so contact {contactWho}{contactEmail ? <> at <a href={`mailto:${contactEmail}`}>{contactEmail}</a></> : null} today and ask about your options.
+            </p>
+          )}
         </section>
 
         <section className="reader-section" aria-labelledby="todo-title">
           <h2 id="todo-title" className="reader-h2">What you need to do</h2>
           {needsAction ? (
-            <ol className={`steps ${actionDone ? 'is-done' : ''}`}>
-              {splitItems(actions).map((step, i) => <li key={i}><Linked text={step} /></li>)}
-            </ol>
+            <>
+              {overdueOpen && <p className="hint" style={{ marginTop: -4, marginBottom: 10 }}>These were the steps before the deadline passed.</p>}
+              <ol className={`steps ${actionDone ? 'is-done' : ''}`}>
+                {splitItems(actions).map((step, i) => <li key={i}><Linked text={step} /></li>)}
+              </ol>
+            </>
           ) : (
             <p className="reader-text">Nothing. This email is for your information.</p>
           )}
@@ -207,8 +251,8 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
           </section>
         )}
 
-        <section className="reader-section manage" aria-labelledby="manage-title">
-          <h2 id="manage-title" className="reader-h2">Classification</h2>
+        <details className="reader-section manage">
+          <summary>Fix classification or delete</summary>
           <p className="hint" style={{ marginTop: -4, marginBottom: 12 }}>Correct the priority or type if the AI got it wrong. Changes save to this email.</p>
           <div className="manage-row">
             <div>
@@ -239,11 +283,11 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
 
           <div className="danger-zone">
             {confirmDelete ? (
-              <div className="callout callout-danger" role="alert">
+              <div className="callout callout-danger" role="alert" tabIndex={-1} ref={el => el?.focus()}>
                 <Trash2 size={17} aria-hidden="true" />
                 <div style={{ flex: 1 }}>
                   <strong>Delete email #{email.id} from saved emails?</strong>
-                  <p style={{ marginTop: 2 }}>It comes back the next time you fetch mail.</p>
+                  <p style={{ marginTop: 2 }}>Fetching it again from Outlook brings it back.</p>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn-sm btn-danger-solid" disabled={deleting}
                       onClick={async () => { setDeleting(true); const ok = await onDelete(); setDeleting(false); if (!ok) setSaveError('Could not delete. Check that the backend is running.'); setConfirmDelete(false); }}>
@@ -259,7 +303,7 @@ export default function EmailDetail({ email, onClose, stacked, actionDone, onAct
               </button>
             )}
           </div>
-        </section>
+        </details>
       </div>
     </article>
   );

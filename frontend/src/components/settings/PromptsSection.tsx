@@ -180,7 +180,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
       >
         {!isSummary && (
           <div style={{ background: C.subtle, borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: C.text, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <p style={{ fontSize: 12, fontWeight: 650, color: C.text, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Lock size={13} aria-hidden="true" /> Already built in (locked)
             </p>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: C.muted, lineHeight: 1.7 }}>

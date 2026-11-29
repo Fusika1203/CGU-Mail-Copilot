@@ -60,7 +60,7 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
         <div className="surface surface-pad" style={{ maxWidth: 560 }}>
           {loadError ? (
             <>
-              <p style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, color: C.danger, fontSize: 14 }}>
+              <p style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 650, color: C.danger, fontSize: 14 }}>
                 <TriangleAlert size={16} aria-hidden="true" /> Could not load settings
               </p>
               <p style={{ fontSize: 13, color: C.muted, margin: '8px 0 14px', lineHeight: 1.55 }}>{loadError} Check that the backend is running on port 8001.</p>
@@ -125,7 +125,7 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
                 className={`settings-nav-btn ${active ? 'is-active' : ''}`} onClick={() => setSection(s.id)}>
                 <Icon size={17} aria-hidden="true" />
                 <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700 }}>{s.label}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 650 }}>{s.label}</span>
                   <span className="settings-nav-hint">{s.hint}</span>
                 </span>
                 {changed[s.id] && <span className="settings-dot" title="Unsaved changes" style={{ marginLeft: 'auto' }} />}
@@ -184,25 +184,25 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
 function SettingsStyles() {
   return (
     <style>{`
-      /* 60px = TopNav height: the page fills the viewport so the save bar always sits at the bottom. */
+      /* The page fills the viewport so the save bar always sits at the bottom. */
       .settings-page { max-width: 1240px; padding-bottom: 0; min-height: calc(100dvh - var(--header-h) - var(--tabbar-h)); display: flex; flex-direction: column; }
       .settings-layout { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
       .settings-nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
-      .settings-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--ink); cursor: pointer; text-align: left; transition: background 150ms ease-out, border-color 150ms ease-out; }
+      .settings-nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--r-control); background: transparent; color: var(--ink); cursor: pointer; text-align: left; transition: background 150ms ease-out, border-color 150ms ease-out; }
       .settings-nav-btn:hover { background: var(--surface-3); }
       .settings-nav-btn.is-active { background: var(--accent-soft); color: var(--accent-ink); }
       .settings-nav-btn.is-active .settings-nav-hint { color: var(--ink-3); }
       .settings-nav-hint { font-size: 12.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
       .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
-      .settings-input { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid ${C.inputBorder}; border-radius: 5px; font-size: 14.5px; color: ${C.ink}; background: var(--surface); font-family: inherit; transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+      .settings-input { width: 100%; min-height: 36px; padding: 7px 11px; border: 1px solid ${C.inputBorder}; border-radius: var(--r-control); font-size: 14.5px; color: ${C.ink}; background: var(--surface); font-family: inherit; transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
        select.settings-input { appearance: none; padding-right: 36px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23868e99' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5l5-5'/%3E%3C/svg%3E") no-repeat right 13px center; }
-      .settings-input::placeholder { color: ${C.faint}; }
+      .settings-input::placeholder, .settings-tags input::placeholder { color: var(--placeholder); }
       .settings-input:focus-visible, .settings-tags:focus-within { outline: none; border-color: ${C.accent}; box-shadow: 0 0 0 3px var(--focus-ring); }
       .settings-mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12.5px; line-height: 1.6; resize: vertical; tab-size: 2; }
-      .settings-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 5px 8px; border: 1px solid ${C.inputBorder}; border-radius: 8px; background: var(--surface); transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
+      .settings-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px; border: 1px solid ${C.inputBorder}; border-radius: var(--r-control); background: var(--surface); transition: border-color 150ms ease-out, box-shadow 150ms ease-out; }
       .settings-chip-x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: none; background: transparent; color: inherit; cursor: pointer; }
       .settings-chip-x:hover { background: var(--accent-soft-hover); }
-      .settings-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 5px; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 150ms ease-out, border-color 150ms ease-out, opacity 150ms; }
+      .settings-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 13px; border-radius: var(--r-control); font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 150ms ease-out, border-color 150ms ease-out, opacity 150ms; }
       .settings-btn:disabled { opacity: 0.45; cursor: not-allowed; }
       .settings-btn-primary { background: ${C.accent}; color: var(--on-accent); border: 1px solid ${C.accent}; }
       .settings-btn-primary:hover:not(:disabled) { filter: brightness(0.92); }
@@ -211,8 +211,8 @@ function SettingsStyles() {
       .settings-btn-ghost { background: transparent; color: ${C.accentDark}; border: 1px solid transparent; padding: 0 10px; }
       .settings-btn-ghost:hover:not(:disabled) { background: ${C.accentSoft}; }
       .settings-btn:focus-visible, .settings-nav-btn:focus-visible, .settings-segment:focus-visible, .settings-var:focus-visible, .settings-switch:focus-visible, .settings-chip-x:focus-visible, .settings-details summary:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
-      .settings-segmented { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-3); border-radius: 7px; margin-bottom: 16px; }
-      .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 16px; border: none; border-radius: 5px; background: transparent; color: var(--ink-3); font-size: 14px; font-weight: 600; cursor: pointer; }
+      .settings-segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--surface-3); border-radius: 7px; margin-bottom: 16px; }
+      .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: none; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; }
       .settings-segment.is-active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
       .settings-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); flex-shrink: 0; }
       .settings-var { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px dashed ${C.accent}; background: ${C.accentSoft}; color: ${C.accentDark}; cursor: pointer; }
@@ -220,17 +220,16 @@ function SettingsStyles() {
       .settings-details { margin-top: 14px; border-top: 1px solid ${C.border}; padding-top: 10px; }
       .settings-details summary { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: ${C.text}; cursor: pointer; list-style: none; padding: 4px 0; }
       .settings-details summary::-webkit-details-marker { display: none; }
-      .settings-details summary::before { content: '▸'; color: ${C.faint}; transition: transform 150ms; }
-      .settings-details[open] summary::before { transform: rotate(90deg); }
-      .settings-pre { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; color: ${C.text}; background: ${C.subtle}; border: 1px solid ${C.border}; border-radius: 10px; padding: 12px 14px; max-height: 360px; overflow: auto; }
+      .settings-details summary::before { content: ''; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 1.5px solid ${C.faint}; border-bottom: 1.5px solid ${C.faint}; transform: rotate(-45deg); transition: transform 150ms; }
+      .settings-details[open] summary::before { transform: rotate(45deg); }
+      .settings-pre { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.6; color: ${C.text}; background: ${C.subtle}; border: 1px solid ${C.border}; border-radius: var(--r-card); padding: 12px 14px; max-height: 360px; overflow: auto; }
       .settings-code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: ${C.subtle}; border: 1px solid ${C.border}; border-radius: 4px; padding: 0 4px; margin: 0 2px; }
       .settings-result-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; padding: 9px 12px; }
       .settings-status-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid ${C.border}; }
       .settings-status-row:last-child { border-bottom: none; }
-      .settings-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin: 8px -28px 0; padding: 12px 28px; background: var(--surface); color: var(--ink); border-top: 1px solid var(--line); }
-      @media (max-width: 860px) { .settings-savebar { margin: 8px -14px 0; padding: 10px 14px; } }
+      .settings-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin: 8px -32px 0; padding: 12px 32px; background: var(--surface); color: var(--ink); border-top: 1px solid var(--line); }
+      @media (max-width: 860px) { .settings-savebar { margin: 8px -16px 0; padding: 10px 16px; } }
       .settings-spin { animation: spin 0.9s linear infinite; }
-      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
       @media (max-width: 980px) {
         .settings-layout { grid-template-columns: minmax(0, 1fr); }
         .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; }
