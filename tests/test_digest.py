@@ -123,7 +123,8 @@ def test_in_range_excludes_unparseable_in_bounded_range():
 # ── Phase 1.1/1.2: range boundaries ───────────────────────────────────────────
 
 def test_range_boundaries():
-    emails = [_mk(1, 0), _mk(2, 2), _mk(3, 5), _mk(4, 10), _mk(5, 40)]
+    # Undated emails, so only the received date decides (deadlines are tested separately).
+    emails = [{**_mk(i, d), "deadline": "Not specified"} for i, d in [(1, 0), (2, 2), (3, 5), (4, 10), (5, 40)]]
     def ids(rng):
         return [e["id"] for e in _select_emails(emails, _req(digest_range=rng), NOW)]
     assert ids("Today") == [1]                       # within 24h
@@ -134,6 +135,21 @@ def test_range_boundaries():
 
 
 # ── Phase 1.2: selection order + cap ──────────────────────────────────────────
+
+def test_due_or_overdue_emails_join_the_window():
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+    old = "2026-10-01 09:00:00+00:00"  # received well before a 7-day window
+    base = {"summary": "x", "priority": "High", "email_type": "admin", "received_time": old}
+    due_soon = {**base, "id": 1, "deadline": "2026-12-03", "required_actions": "No action required"}
+    overdue_open = {**base, "id": 2, "deadline": "2026-11-20", "required_actions": "- Apply online"}
+    overdue_info = {**base, "id": 3, "deadline": "2026-11-20", "required_actions": "No action required"}
+    far_future = {**base, "id": 4, "deadline": "2027-02-01", "required_actions": "- Apply"}
+    long_overdue = {**base, "id": 5, "deadline": "2026-09-01", "required_actions": "- Apply"}
+    no_date = {**base, "id": 6, "deadline": "Not specified", "required_actions": "- Apply"}
+    req = DigestRequest(digest_range="Last 7 days")
+    got = {e["id"] for e in _select_emails([due_soon, overdue_open, overdue_info, far_future, long_overdue, no_date], req, now)}
+    assert got == {1, 2}, got
+
 
 def test_priority_order_then_newest_within_priority():
     # id order (newest-first input): 1 Low(newest), 2 High, 3 High(older), 4 Medium

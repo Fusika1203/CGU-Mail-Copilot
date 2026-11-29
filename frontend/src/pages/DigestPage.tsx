@@ -1,4 +1,14 @@
 import { useMemo, useState } from 'react';
+
+// After writing, bring the result (or the error) into view and move focus to it:
+// on a projector or phone the result sits below the options and would otherwise go unseen.
+function revealResult(id: string) {
+  window.requestAnimationFrame(() => {
+    const el = document.getElementById(id);
+    el?.focus({ preventScroll: true });
+    (el?.closest('.bulletin') ?? el)?.scrollIntoView({ block: 'start' });
+  });
+}
 import { ChevronDown, CircleAlert, Download, Loader2, Newspaper, XCircle } from 'lucide-react';
 import type { Email, EmailType, Priority } from '../types';
 import { matchEmails, selectForDigest, DIGEST_CAP, type DigestSelectionOptions } from '../lib/digestSelection';
@@ -31,7 +41,7 @@ interface DigestPageProps {
   defaultLanguage: string;
 }
 
-interface ResultMeta { lang: string; range: string; count: number; ids: number[] }
+interface ResultMeta { lang: string; range: string; count: number; ids: number[]; writtenAt: number }
 
 export default function DigestPage({ emails, onOpenEmail, defaults, defaultLanguage }: DigestPageProps) {
   const [digestRange, setDigestRange] = useDefaultState<string>(RANGES.some(r => r.api === defaults.default_range) ? defaults.default_range : 'Last 7 days');
@@ -78,7 +88,11 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
     if (!previewEmails.some(e => e.id === emailId)) return;
     setHighlightedSourceId(emailId);
     setShowPreview(true);
-    window.setTimeout(() => document.getElementById(`digest-source-${emailId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+    window.setTimeout(() => {
+      const el = document.getElementById(`digest-source-${emailId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus({ preventScroll: true });
+    }, 0);
   };
 
   const downloadMarkdown = () => {
@@ -108,16 +122,20 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
         let detail = `The digest request failed (HTTP ${res.status}).`;
         try { const j = await res.json(); if (j?.detail) detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail); } catch { /* non-JSON */ }
         setError(detail);
+        revealResult('digest-error');
         return;
       }
       const data = await res.json();
       setDigest(data.digest || '');
+      revealResult('bulletin-title');
       setResultMeta({
         lang: digestLang, range: digestRange, count: data.email_count ?? previewEmails.length,
         ids: Array.isArray(data.email_ids_used) ? data.email_ids_used : [],
+        writtenAt: Date.now(),
       });
     } catch {
       setError('Could not reach the backend. Check that it is running on port 8001, then try again.');
+      revealResult('digest-error');
     } finally {
       setLoading(false);
     }
@@ -139,10 +157,11 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
           <h2 className="surface-title">What goes in</h2>
 
           <div className="digest-field">
-            <span className="label" id="range-label">Received in</span>
+            <span className="label" id="range-label">Period</span>
             <div className="seg digest-range" role="group" aria-labelledby="range-label">
               {RANGES.map(r => <button key={r.api} type="button" aria-pressed={digestRange === r.api} onClick={() => setDigestRange(r.api)}>{r.label}</button>)}
             </div>
+            <p className="hint">Emails received in this period, anything due in it, and overdue emails that still need action.</p>
           </div>
 
           <div className="digest-field">
@@ -161,7 +180,7 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
             <div className="digest-chips" role="group" aria-labelledby="dt-label">
               {EMAIL_TYPES.map(t => (
                 <button key={t} type="button" className={`chip g-${TYPE_META[t].group}`} aria-pressed={selectedTypes.includes(t)} onClick={() => toggleType(t)}>
-                  <span className="chip-dot" aria-hidden="true" /> {TYPE_META[t].label}
+                  {TYPE_META[t].label}
                 </button>
               ))}
             </div>
@@ -204,7 +223,7 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
 
         <div className="digest-main">
           {error && !loading && (
-            <div className="callout callout-danger surface-callout" role="alert">
+            <div className="callout callout-danger surface-callout" role="alert" id="digest-error" tabIndex={-1}>
               <XCircle size={18} aria-hidden="true" />
               <div><strong>The digest did not come through</strong><p style={{ marginTop: 2 }}>{error}</p></div>
             </div>
@@ -221,8 +240,8 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
             <article className={`surface bulletin ${loading ? 'is-stale' : ''}`} aria-labelledby="bulletin-title">
               <header className="bulletin-head">
                 <div>
-                  <h2 id="bulletin-title" className="bulletin-title">Digest for {RANGE_PHRASE[resultMeta.range] ?? resultMeta.range}</h2>
-                  <p className="bulletin-meta num">{resultMeta.count} {resultMeta.count === 1 ? 'email' : 'emails'} · {langLabel(resultMeta.lang)} · written {new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</p>
+                  <h2 id="bulletin-title" className="bulletin-title" tabIndex={-1}>Digest for {RANGE_PHRASE[resultMeta.range] ?? resultMeta.range}</h2>
+                  <p className="bulletin-meta num">{resultMeta.count} {resultMeta.count === 1 ? 'email' : 'emails'} · {langLabel(resultMeta.lang)} · written {new Date(resultMeta.writtenAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
                 <button type="button" className="btn btn-sm" onClick={downloadMarkdown}><Download size={15} aria-hidden="true" /> Download .md</button>
               </header>
@@ -251,20 +270,20 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
               <p className="digest-list-empty">No emails match the current options.</p>
             ) : (
               <>
-                <p className="digest-list-note">Highest priority first, newest within each priority. This is exactly what is sent, in this order.</p>
+                <p className="digest-list-note">Highest priority first, newest within each priority. This is exactly what is sent, in this order.{resultMeta ? ' Emails the digest does not mention are marked Not cited.' : ''}</p>
                 <ol className="digest-rows">
                   {previewEmails.map(e => {
                     const used = resultMeta ? resultMeta.ids.includes(e.id) : null;
                     const due = dueOf(e);
                     const type = TYPE_META[e.emailType] ?? TYPE_META.other;
                     return (
-                      <li key={e.id} id={`digest-source-${e.id}`}
+                      <li key={e.id} id={`digest-source-${e.id}`} tabIndex={-1}
                         className={`digest-row surface g-${type.group} ${highlightedSourceId === e.id ? 'is-highlighted' : ''} ${used === false ? 'is-unused' : ''}`}>
                         <span className="num digest-row-id">#{e.id}</span>
                         <Seal priority={e.priority} size="sm" />
                         <span className="digest-row-main">
                           <span className="digest-row-title"><NoBreakDates text={e.subjectEN || e.subject} /></span>
-                          <span className="digest-row-sub num"><span className="band-type">{type.label}</span> · received {receivedLabel(e.receivedTime)}{due ? ` · due ${due.iso}` : ''}</span>
+                          <span className="digest-row-sub num">{used === false && <span className="not-cited">Not cited</span>}<span className="band-type">{type.label}</span> · received {receivedLabel(e.receivedTime)}{due ? ` · due ${due.iso}` : ''}</span>
                         </span>
                         <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenEmail(e.id)}>Open</button>
                       </li>

@@ -22,7 +22,7 @@ function parseInline(text: string, onCitation: (id: number) => void): ReactNode[
     const id = Number(citation[1]);
     return [
       <button key={`${index}-${id}`} type="button" className="pin" onClick={() => onCitation(id)}
-        title={`Show source: email #${id}`}>#{id}</button>,
+        title={`Show source: email #${id}`} aria-label={`Source: email ${id}`}>#{id}</button>,
     ];
   });
 }

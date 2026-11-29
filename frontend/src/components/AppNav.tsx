@@ -26,19 +26,19 @@ export default function AppNav({ activeTab, onTabChange, dueCount, totalEmails, 
       <aside className="nav" aria-label="Main">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true"><Mail size={17} /></span>
-          <span>
-            <span className="brand-name" style={{ display: 'block' }}>CGU Mail Copilot</span>
-            <span className="brand-sub" style={{ display: 'block' }}>Chang Gung University</span>
+          <span className="brand-text">
+            <span className="brand-name">CGU Mail Copilot</span>
+            <span className="brand-sub">Chang Gung University</span>
           </span>
         </div>
         <nav className="nav-list">
           {ITEMS.map(({ id, label, Icon }) => (
-            <button key={id} type="button" className="nav-item" aria-current={current(id)} onClick={() => onTabChange(id)}>
+            <button key={id} type="button" className="nav-item" aria-current={current(id)} onClick={() => onTabChange(id)} title={label}>
               <Icon size={17} aria-hidden="true" />
-              <span>{label}</span>
+              <span className="nav-label">{label}</span>
               {id === 'inbox' && dueCount > 0 && (
                 <span className="nav-count is-due" title={`${dueCount} due within 7 days`}>
-                  {dueCount}<span className="sr-only"> due this week</span>
+                  {dueCount}<span className="sr-only"> to do this week</span>
                 </span>
               )}
             </button>
@@ -46,9 +46,9 @@ export default function AppNav({ activeTab, onTabChange, dueCount, totalEmails, 
         </nav>
         <div className="nav-foot">
           <span className="nav-meta">{totalEmails} saved {totalEmails === 1 ? 'email' : 'emails'}</span>
-          <button type="button" className="nav-item" aria-current={current('settings')} onClick={() => onTabChange('settings')}>
+          <button type="button" className="nav-item" aria-current={current('settings')} onClick={() => onTabChange('settings')} title="Settings">
             <Settings size={17} aria-hidden="true" />
-            <span>Settings</span>
+            <span className="nav-label">Settings</span>
             {settingsNeedsAttention && <span className="attention-dot" role="img" aria-label="API key missing" title="CGU_API_KEY is missing" />}
           </button>
         </div>
@@ -59,7 +59,7 @@ export default function AppNav({ activeTab, onTabChange, dueCount, totalEmails, 
           <button key={id} type="button" className="tabbar-item" aria-current={current(id)} onClick={() => onTabChange(id)}>
             <Icon size={20} aria-hidden="true" />
             <span>{short}</span>
-            {id === 'inbox' && dueCount > 0 && <span className="tabbar-badge" aria-label={`${dueCount} due this week`}>{dueCount}</span>}
+            {id === 'inbox' && dueCount > 0 && <span className="tabbar-badge" aria-label={`${dueCount} to do this week`}>{dueCount}</span>}
             {id === 'settings' && settingsNeedsAttention && <span className="tabbar-dot" role="img" aria-label="API key missing" />}
           </button>
         ))}

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, HTTPException
 
@@ -76,11 +76,46 @@ def _in_range(received: str, days: int | None, now: datetime) -> bool:
     return (now - dt).total_seconds() <= days * 86400
 
 
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Overdue notices that still ask for action stay in a digest for this many days.
+OVERDUE_KEEP_DAYS = 30
+
+
+def _needs_action(e: dict) -> bool:
+    v = (e.get("required_actions") or "").strip().lower()
+    return bool(v) and v != "no action required"
+
+
+def _due_in_window(e: dict, days: int | None, now: datetime) -> bool:
+    """Whether a deadline makes the email belong in this digest, whatever its arrival date.
+
+    True when any date in the deadline field falls between today and today + `days`,
+    or when it passed within OVERDUE_KEEP_DAYS and the email still asks for action.
+    Dates are calendar days compared in UTC (mirrored by frontend digestSelection.ts).
+    """
+    if days is None:
+        return True
+    today = now.astimezone(timezone.utc).date()
+    for raw in _DATE_RE.findall(e.get("deadline") or ""):
+        try:
+            d = date.fromisoformat(raw)
+        except ValueError:
+            continue
+        delta = (d - today).days
+        if 0 <= delta <= days:
+            return True
+        if -OVERDUE_KEEP_DAYS <= delta < 0 and _needs_action(e):
+            return True
+    return False
+
+
 def _select_emails(emails: list[dict], req: DigestRequest, now: datetime | None = None) -> list[dict]:
     """The single source of truth for which emails go into a digest, in order.
 
     Order of operations (mirrored by the frontend Preview so the two always agree):
-      1. date range   2. CGU-only   3. priority/type   4. drop empty summaries
+      1. date range: received in the window, OR due in it, OR overdue and still
+         needing action (see _due_in_window)
+      2. CGU-only   3. priority/type   4. drop empty summaries
       5. sort by priority (High, Medium, Low)   6. newest first within a priority
       7. cap at min(max_emails, DIGEST_MAX_EMAILS)
 
@@ -98,7 +133,7 @@ def _select_emails(emails: list[dict], req: DigestRequest, now: datetime | None 
     for e in emails:
         if not (e.get("summary") or "").strip():
             continue  # legacy empty-summary record — never feed to the model
-        if not _in_range(e.get("received_time", ""), days, now):
+        if not (_in_range(e.get("received_time", ""), days, now) or _due_in_window(e, days, now)):
             continue
         if req.cgu_only:
             combined = " ".join([

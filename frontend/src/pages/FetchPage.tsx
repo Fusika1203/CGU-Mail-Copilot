@@ -84,6 +84,8 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
     }
   };
 
+  // Without Outlook or a key, a fetch can only fail: lock the form and say what still works.
+  const blocked = outlookAvailable === false || apiKeyConfigured === false;
   const clamp = (v: string, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : lo; };
 
   return (
@@ -99,17 +101,17 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
         <section className="surface surface-pad fetch-form" aria-label="Fetch settings">
           <h2 className="surface-title">Before you start</h2>
           <ul className="readiness">
-            <li className={outlookAvailable ? 'is-ok' : outlookAvailable === false ? 'is-bad' : ''}>
+            <li className={outlookAvailable ? 'is-ok' : ''}>
               {outlookAvailable ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
               <span>
-                <strong>Outlook desktop is open and signed in</strong>
+                <strong>{outlookAvailable === false ? 'Outlook not found on this computer' : outlookAvailable ? 'Outlook is open and signed in' : 'Outlook desktop must be open and signed in'}</strong>
                 {outlookAvailable === false && <small>Not detected on this computer. Fetching needs Windows with Outlook; the inbox still works from saved emails.</small>}
               </span>
             </li>
             <li className={apiKeyConfigured ? 'is-ok' : apiKeyConfigured === false ? 'is-bad' : ''}>
               {apiKeyConfigured ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
               <span>
-                <strong>CGU AIR key is set</strong>
+                <strong>{apiKeyConfigured === false ? 'CGU AIR key is missing' : 'CGU AIR key is set'}</strong>
                 {apiKeyConfigured === false && <small>Add <code>CGU_API_KEY</code> to the <code>.env</code> file, then restart the backend.</small>}
               </span>
             </li>
@@ -117,6 +119,7 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
 
           <hr className="rule" />
 
+          <fieldset className="fetch-fieldset" disabled={blocked}>
           <div className="fetch-fields">
             <div>
               <label className="label" htmlFor="scan-limit">Recent emails to scan</label>
@@ -145,6 +148,7 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
               </label>
             </div>
           </div>
+          </fieldset>
 
           {fetching && (
             <div className="fetch-progress" role="status">
@@ -163,10 +167,12 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
             </div>
           )}
 
-          <button type="button" className="btn btn-primary btn-block fetch-go" onClick={() => void handleFetch()} disabled={!confirmed || fetching}>
+          <button type="button" className="btn btn-primary btn-block fetch-go" onClick={() => void handleFetch()} disabled={blocked || !confirmed || fetching}>
             {fetching ? <><Loader2 size={18} className="spin" aria-hidden="true" /> Fetching…</> : <><CloudDownload size={18} aria-hidden="true" /> Fetch and summarize new mail</>}
           </button>
-          {!confirmed && !fetching && <p className="hint" style={{ textAlign: 'center' }}>Tick the quota box above to enable fetching.</p>}
+          {blocked
+            ? <p className="hint" style={{ textAlign: 'center' }}>Fetching is off on this computer. Inbox, Ask AI and Digest work from saved emails.</p>
+            : !confirmed && !fetching && <p className="hint" style={{ textAlign: 'center' }}>Tick the quota box above to enable fetching.</p>}
         </section>
 
         <section className="fetch-log" aria-label="Live log">

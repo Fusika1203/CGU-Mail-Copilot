@@ -120,24 +120,33 @@ export function receivedIso(ts: string): string {
 
 // ── Lanes ─────────────────────────────────────────────────────────────────────
 
-export type LaneId = 'week' | 'later' | 'undated' | 'done';
+export type LaneId = 'week' | 'missed' | 'later' | 'done';
 
 export const LANES: { id: LaneId; title: string; empty: string }[] = [
-  { id: 'week',    title: 'This week',       empty: 'Nothing due in the next 7 days.' },
-  { id: 'later',   title: 'Coming up',       empty: 'No later dates on the board.' },
-  { id: 'undated', title: 'No date given',   empty: 'Every notice has a date.' },
-  { id: 'done',    title: 'Done',            empty: 'Mark a notice done and it moves here.' },
+  { id: 'week',    title: 'This week', empty: 'Nothing to start this week.' },
+  { id: 'missed',  title: 'Missed',    empty: 'No missed deadlines.' },
+  { id: 'later',   title: 'Later',     empty: 'Nothing later or undated.' },
+  { id: 'done',    title: 'Done',      empty: 'Emails you mark done appear here.' },
 ];
+
+/** Days before a deadline an email joins "This week": High-priority steps (letters,
+ *  documents) take longer to gather, so they surface three weeks ahead. */
+export function startWithin(email: Email): number {
+  return email.priority === 'High' ? 21 : 7;
+}
 
 const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
 
 export function laneOf(email: Email, done: boolean, today = new Date()): LaneId {
   if (done) return 'done';
   const due = dueOf(email, today);
-  if (!due) return 'undated';
-  // Past dates that still ask for action stay in front of the student.
-  if (due.days < 0) return requiresAction(email) ? 'week' : 'later';
-  return due.days <= 7 ? 'week' : 'later';
+  // Undated and for-information emails sit with "Later": "This week" and the badge only
+  // count things the student can act on and mark done.
+  if (!due || !requiresAction(email)) return 'later';
+  // A passed deadline that still asks for action is "Missed": its own calm place with a
+  // recovery path, so "This week" only holds things that can still be done on time.
+  if (due.days < 0) return 'missed';
+  return due.days <= startWithin(email) ? 'week' : 'later';
 }
 
 export function sortForLane(a: Email, b: Email, today = new Date()): number {
