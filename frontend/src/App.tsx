@@ -1,15 +1,22 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, memo } from 'react';
 import type { Tab, Filters, Email, Priority, EmailType, Attachment } from './types';
 import AppNav from './components/AppNav';
 import { useThemePref } from './lib/theme';
 import InboxPage from './pages/InboxPage';
-import AskAIPage from './pages/AskAIPage';
-import DigestPage from './pages/DigestPage';
-import FetchPage from './pages/FetchPage';
-import SettingsPage from './pages/SettingsPage';
+import AskAIPageImpl from './pages/AskAIPage';
+import DigestPageImpl from './pages/DigestPage';
+import FetchPageImpl from './pages/FetchPage';
+import SettingsPageImpl from './pages/SettingsPage';
 import { FALLBACK_SETTINGS, readError, type AppSettings, type SettingsEnvelope } from './lib/settings';
 import { parseField } from './lib/summaryFields';
 import { laneOf } from './lib/notice';
+
+// The always-mounted (hidden) pages skip re-rendering when only Inbox state changes
+// (search keystrokes, filters, done marks). Their props are stable callbacks and settings objects.
+const AskAIPage = memo(AskAIPageImpl);
+const DigestPage = memo(DigestPageImpl);
+const FetchPage = memo(FetchPageImpl);
+const SettingsPage = memo(SettingsPageImpl);
 
 function loadDoneIds(): Set<number> {
   try {
