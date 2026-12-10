@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.deps import CGU_MODEL, DB_PATH, db_connection, db_rows_to_summaries, get_llm_client
 from backend.schemas import DigestRequest, DigestResponse
+from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
 from backend.services.prompts import build_extra_block, profile_block
 from backend.services.settings_store import load_settings
 
@@ -81,9 +82,19 @@ _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 OVERDUE_KEEP_DAYS = 30
 
 
+# The prompt asks for the English phrase, but older summaries (and a model that ignores
+# the rule) may write it in the reading language. Mirror of NO_ACTION in frontend/src/lib/notice.ts.
+NO_ACTION = {
+    "no action required", "no action needed",
+    "不需要採取行動", "不需要採取任何行動", "無需採取行動", "無需採取任何行動", "無需行動", "不需採取行動",
+    "không cần hành động", "không yêu cầu hành động",
+    "ไม่ต้องดำเนินการ", "ไม่ต้องดำเนินการใดๆ", "ไม่จำเป็นต้องดำเนินการ",
+}
+
+
 def _needs_action(e: dict) -> bool:
-    v = (e.get("required_actions") or "").strip().lower()
-    return bool(v) and v != "no action required"
+    v = (e.get("required_actions") or "").strip().lower().rstrip(".。!！").strip()
+    return bool(v) and v not in NO_ACTION
 
 
 def _due_in_window(e: dict, days: int | None, now: datetime) -> bool:
@@ -157,7 +168,7 @@ def _select_emails(emails: list[dict], req: DigestRequest, now: datetime | None 
     return selected[:limit]
 
 
-def _build_context(emails: list[dict]) -> str:
+def _build_context(emails: list[dict], by_id: dict[int, dict] | None = None) -> str:
     """Compact, language-neutral per-email context.
 
     Sends only the fields a digest needs and prefers the English source fields
@@ -167,13 +178,14 @@ def _build_context(emails: list[dict]) -> str:
     _build_prompt) so it echoes the exact citation format back, matching the
     convention used by /api/chat.
     """
+    by_id = by_id or {int(e["id"]): e for e in emails}
     parts = []
     for e in emails:
         subject = e.get("subject_en") or e.get("subject") or ""
         summary = e.get("short_english_summary") or e.get("one_sentence_summary") or ""
         actions = e.get("required_actions_en") or e.get("required_actions") or ""
         deadline = e.get("deadline") or "Not specified"
-        parts.append(
+        block = (
             f"[Email #{e['id']}] priority={e.get('priority', 'Unknown')} "
             f"type={e.get('email_type', 'other')}\n"
             f"Subject: {subject}\n"
@@ -182,6 +194,10 @@ def _build_context(emails: list[dict]) -> str:
             f"Required actions: {actions}\n"
             f"Deadline: {deadline}"
         )
+        note = deadline_update_note(e, by_id)
+        if note:
+            block += f"\nDeadline tracking: {note}"
+        parts.append(block)
     return "\n\n".join(parts)
 
 
@@ -207,6 +223,7 @@ Rules:
 - List deadlines in chronological order (earliest first).
 - Convert Taiwan ROC year format to Gregorian (115年=2026, 114年=2025). Use YYYY-MM-DD.
 - When a deadline is not specified, say so; never guess a date.
+- When "Deadline tracking" marks an email OUTDATED, list only the newer date, say it changed, and cite both emails. When it says dates disagree inside one email, show both dates and advise confirming with the office.
 - Cite the source email for every deadline, required action, or specific event using [Email #<id>] immediately after the relevant sentence or bullet. Use only IDs that appear in the summaries below. General remarks that are not tied to one specific email (like the Executive summary sentence) do not need a citation.
 - Do not use the em dash character (—) anywhere in your response. Use a comma, period, or rewrite the sentence instead.
 {build_extra_block(settings.prompts.digest_extra, settings, 'Additional instructions')}
@@ -268,8 +285,17 @@ def generate_digest(req: DigestRequest):
             "ORDER BY received_time DESC"
         ).fetchall()
 
-    emails = db_rows_to_summaries(rows)
+    emails = annotate_deadline_updates(db_rows_to_summaries(rows))
+    by_id = {int(e["id"]): e for e in emails}
     selected = _select_emails(emails, req)
+    # An outdated notice brings its newer notice along, so the digest can state (and
+    # cite) the current date even when the correction fell outside the filters.
+    selected_ids = {int(e["id"]) for e in selected}
+    for e in list(selected):
+        newer_id = e.get("superseded_by")
+        if newer_id and newer_id not in selected_ids and newer_id in by_id:
+            selected.append(by_id[newer_id])
+            selected_ids.add(newer_id)
 
     if not selected:
         return DigestResponse(
@@ -278,7 +304,7 @@ def generate_digest(req: DigestRequest):
         )
 
     ids = [e["id"] for e in selected]
-    prompt = _build_prompt(req, _build_context(selected))
+    prompt = _build_prompt(req, _build_context(selected, by_id))
 
     try:
         client = get_llm_client()

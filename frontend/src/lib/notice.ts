@@ -45,14 +45,29 @@ export function cleanSenderEmail(raw: string): string {
   return match ? match[0] : '';
 }
 
-export function requiresAction(email: Email): boolean {
-  const v = email.requiredActions.trim().toLowerCase();
-  return v !== '' && v !== 'no action required';
+// The prompt asks for the English phrase, but older summaries (and a model that ignores
+// the rule) may write it in the reading language. Mirror of NO_ACTION in backend/routers/digest.py.
+const NO_ACTION = new Set([
+  'no action required', 'no action needed',
+  '不需要採取行動', '不需要採取任何行動', '無需採取行動', '無需採取任何行動', '無需行動', '不需採取行動',
+  'không cần hành động', 'không yêu cầu hành động',
+  'ไม่ต้องดำเนินการ', 'ไม่ต้องดำเนินการใดๆ', 'ไม่จำเป็นต้องดำเนินการ',
+]);
+const normalize = (v: string) => v.trim().toLowerCase().replace(/[.。!！]+$/, '').trim();
+
+/** True for an empty value or any spelling of "No action required". */
+export function isNoAction(v: string | null | undefined): boolean {
+  const n = normalize(v ?? '');
+  return n === '' || NO_ACTION.has(n);
 }
 
-const EMPTY_VALUES = new Set(['', 'not specified', 'none', 'n/a', 'no action required']);
+export function requiresAction(email: Email): boolean {
+  return !isNoAction(email.requiredActions);
+}
+
+const EMPTY_VALUES = new Set(['', 'not specified', 'none', 'n/a']);
 export function isEmptyValue(v: string | null | undefined): boolean {
-  return !v || EMPTY_VALUES.has(v.trim().toLowerCase());
+  return !v || EMPTY_VALUES.has(v.trim().toLowerCase()) || isNoAction(v);
 }
 
 // ── Dates ─────────────────────────────────────────────────────────────────────
@@ -77,10 +92,16 @@ export interface Due {
   count: number;
 }
 
+/** The deadline text that is current: a later correction's date replaces this email's own. */
+export function currentDeadline(email: Email): string | null {
+  return email.supersededBy != null && !isEmptyValue(email.latestDeadline) ? email.latestDeadline : email.deadline;
+}
+
 /** The date that matters on a notice: the first one still ahead, else the last one passed. */
 export function dueOf(email: Email, today = new Date()): Due | null {
-  if (isEmptyValue(email.deadline)) return null;
-  const dates = [...new Set(convertRoc(email.deadline ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [])].sort();
+  const deadline = currentDeadline(email);
+  if (isEmptyValue(deadline)) return null;
+  const dates = [...new Set(convertRoc(deadline ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [])].sort();
   if (dates.length === 0) return null;
   const t0 = startOfDay(today);
   const upcoming = dates.find(d => parseYmd(d) >= t0);

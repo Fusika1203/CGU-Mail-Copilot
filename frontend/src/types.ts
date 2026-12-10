@@ -35,6 +35,16 @@ export interface Email {
   summaryEN: string;
   oneLineSummary: string;
   deadline: string | null;
+  /** Each date with where it came from: "- YYYY-MM-DD | what | email body or attachment". */
+  deadlineSources: string;
+  /** Model's note when the body and an attachment give different dates; '' or 'None' otherwise. */
+  deadlineConflict: string;
+  /** ID of a later email that changed this email's deadline (backend deadline_tracking). */
+  supersededBy: number | null;
+  /** The deadline text of that later email. */
+  latestDeadline: string;
+  /** IDs of earlier emails whose deadline this email changed. */
+  updatesIds: number[];
   requiredActions: string;
   requiredActionsEN: string;
   originalBody: string;

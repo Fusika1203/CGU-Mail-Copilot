@@ -86,6 +86,8 @@ Short English summary:
 Required actions:
 Required actions (English):
 Deadline or important date:
+Deadline sources:
+Deadline conflict:
 People, office, or department to contact:
 Links, forms, or document numbers:
 Attachment summary:
@@ -95,7 +97,7 @@ Suggested next step (English):
 Rules:
 - Do not invent missing information.
 - If there is no deadline, write "Not specified".
-- If there is no required action, write "No action required".
+- If there is no required action, write exactly "No action required" in English, in every field and whatever the reading language (the app matches this text).
 - Preserve names, dates, times, URLs, document numbers, course codes, and form names exactly.
 - READING LANGUAGE: write "One-sentence summary", "Detailed summary", "Required actions" and "Suggested next step" in {{summary_language}}.
 - Do not transliterate names into {{summary_language}} unless the source already gives that form of the name.
@@ -103,6 +105,9 @@ Rules:
 - Keep the answer concise but complete.
 - For "English subject:", write a concise English translation or description of the email subject/title (10 words or less).
 - All dates must use Gregorian calendar in YYYY-MM-DD format. Convert any ROC calendar dates (民國 era) by adding 1911 to the year (e.g., 115年9月30日 → 2026-09-30).
+- DEADLINE SOURCES: check the email body AND every attachment for dates. In "Deadline sources", list each deadline or important date on its own line as "- YYYY-MM-DD | what the date is for, in English | where it appears", where "where" is "email body" or the exact attachment file name. If there are no dates, write "Not specified".
+- DEADLINE CONFLICT: if two sources give DIFFERENT dates for the SAME thing (for example the body says one application deadline and an attachment says another), describe it in one English sentence in "Deadline conflict", naming both dates and both sources. Do not silently pick one. Different dates for different things (an application deadline and an interview date) are not a conflict. If there is no conflict, write "None".
+- If the email says it corrects, extends or replaces an earlier notice, say so in "Detailed summary" and give only the new date in "Deadline or important date".
 - "Required actions (English)" and "Suggested next step (English)" are the same content as "Required actions" and "Suggested next step", in English. When {{summary_language}} is English, write the same text in both.
 - ENGLISH-ONLY fields: "English subject", "Short English summary", "Language detected", "People, office, or department to contact", "Links, forms, or document numbers", and "Attachment summary" MUST be written entirely in English (these fields appear in an always-visible analysis panel that has no language toggle). Translate any other language in these fields into English; keep proper names, emails, URLs, and document numbers exactly as-is.
 - MULTI-ITEM FORMATTING: when "Required actions", "Required actions (English)", "Deadline or important date", "Suggested next step", "Suggested next step (English)", or "Attachment summary" contain more than one distinct item, write EACH item on its OWN line, starting that line with "- " (hyphen then space). Never place two items on the same line joined by " - ". If a field has only a single item, write it on one line WITHOUT a leading bullet.

@@ -8,7 +8,7 @@ A local app that helps international students at Chang Gung University read univ
 CGU Mail Copilot/
 ├── backend/             # FastAPI API (inbox, Ask AI, digest, fetch)
 ├── frontend/            # React + Vite UI
-├── sample_data/         # 10 simulated emails for demos (committed)
+├── sample_data/         # 12 simulated emails for demos (committed)
 ├── data/                # SQLite DB and runtime files (never committed)
 ├── scripts/             # Seed, test and debug scripts
 ├── tests/               # Offline unit tests (no API calls)
@@ -32,7 +32,7 @@ pip install -r requirements.txt
 # 2. Settings: copy the template, then add your own CGU AIR key
 copy .env.example .env
 
-# 3. Demo database: 10 simulated notices
+# 3. Demo database: 12 simulated notices
 python scripts/seed_demo_db.py
 
 # 4. Backend
@@ -69,9 +69,16 @@ The profile is sent to CGU AIR inside every prompt, so keep student IDs and phon
 
 ## Demo data
 
-`sample_data/demo_emails.json` holds 10 simulated notices in the same format the pipeline stores: scholarship, course registration, dormitory, thesis defense, ARC renewal, a lecture, an internship session, system maintenance, a congratulations notice, and one phishing email with a planted prompt-injection line for safety tests. Every office, address and link in it is fictional.
+`sample_data/demo_emails.json` holds 12 simulated notices in the same format the pipeline stores: scholarship, course registration, dormitory, thesis defense, ARC renewal, a lecture, an internship session, system maintenance, a congratulations notice, one phishing email with a planted prompt-injection line for safety tests, a correction that extends the scholarship deadline, and a notice whose body and attachment give different dates (see Deadline tracking). Every office, address and link in it is fictional.
 
 Their student-facing fields are in Vietnamese, to show a reading language other than English; every email also carries English fields, and the summary panel switches between the two. To reset the demo database: `python scripts/seed_demo_db.py --force`.
+
+## Deadline tracking
+
+Schools often change a deadline by sending a new email, and a body and its attachment sometimes disagree. The app handles both:
+
+- **Inside one email**: the summary prompt asks for `Deadline sources` (each date with where it appears: email body or attachment name) and `Deadline conflict` (`None`, or one sentence naming both dates and sources). The card shows a warning and suggests confirming with the office.
+- **Across emails**: `backend/services/deadline_tracking.py` links a later notice to an earlier one when they share an Outlook conversation, or when the later subject reads like a correction (更正, 延長, extended, updated…), the subjects match after removing dates and semester boilerplate, and the email type is the same. If the dates differ, the old card shows the new date with a "Date changed" badge, and Ask AI and Digest are told to use the newer date and cite both emails. No LLM call, so it costs no quota.
 
 ## Data and secrets
 
@@ -80,7 +87,7 @@ Never commit `.env`, `.venv/`, `data/`, any SQLite database, real email content 
 ## Tests
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py
 cd frontend; npx tsc -b; npx eslint src
 ```

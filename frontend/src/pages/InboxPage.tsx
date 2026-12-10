@@ -271,6 +271,7 @@ export default function InboxPage({
             actionDone={doneIds.has(selected.id)}
             onActionChange={done => markDone(selected.id, done)}
             onReclassify={patch => onReclassify(selected.id, patch)}
+            onOpenEmail={id => open(id)}
             onDelete={async () => {
               const ok = await onDeleteEmail(selected.id);
               if (ok) onSelectedChange(null);

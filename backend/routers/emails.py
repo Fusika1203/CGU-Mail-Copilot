@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.deps import DB_PATH, db_connection, db_rows_to_summaries
 from backend.schemas import EmailPatchRequest
+from backend.services.deadline_tracking import annotate_deadline_updates
 
 router = APIRouter(prefix="/api/emails", tags=["emails"])
 
@@ -32,37 +33,36 @@ def _replace_summary_line(summary: str, label: str, value: str) -> str:
     return f"{label}: {value}\n{summary}"
 
 
-@router.get("")
-def list_emails():
+def _load_annotated() -> list[dict]:
+    """All summarized emails, newest first, with cross-email deadline updates marked."""
     if not DB_PATH.exists():
         return []
     with db_connection(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         rows = conn.execute(
             """
-            SELECT id, message_uid, subject, sender_name, sender_email,
-                   received_time, has_attachments, attachment_names,
-                   summary, processed_at
-            FROM processed_emails
+            SELECT * FROM processed_emails
             WHERE summary IS NOT NULL AND trim(summary) != ''
             ORDER BY received_time DESC
             """
         ).fetchall()
-    return db_rows_to_summaries(rows)
+    return annotate_deadline_updates(db_rows_to_summaries(rows))
+
+
+@router.get("")
+def list_emails():
+    return _load_annotated()
 
 
 @router.get("/{email_id}")
 def get_email(email_id: int):
     if not DB_PATH.exists():
         raise HTTPException(status_code=404, detail="Database not found")
-    with db_connection(DB_PATH) as conn:
-        conn.row_factory = sqlite3.Row
-        row = conn.execute(
-            "SELECT * FROM processed_emails WHERE id = ?", (email_id,)
-        ).fetchone()
-    if not row:
+    # Deadline updates depend on the other emails, so annotate the whole set.
+    email = next((e for e in _load_annotated() if e["id"] == email_id), None)
+    if email is None:
         raise HTTPException(status_code=404, detail="Email not found")
-    return db_rows_to_summaries([row])[0]
+    return email
 
 
 @router.patch("/{email_id}")
@@ -103,11 +103,9 @@ def reclassify_email(email_id: int, req: EmailPatchRequest):
             "UPDATE processed_emails SET summary = ? WHERE id = ?", (summary, email_id)
         )
         conn.commit()
-        updated = conn.execute(
-            "SELECT * FROM processed_emails WHERE id = ?", (email_id,)
-        ).fetchone()
 
-    return db_rows_to_summaries([updated])[0]
+    # Return the same shape as GET, including the cross-email deadline fields.
+    return next(e for e in _load_annotated() if e["id"] == email_id)
 
 
 @router.delete("/{email_id}")
