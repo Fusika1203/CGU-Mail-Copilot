@@ -11,7 +11,7 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import Iterable
 
@@ -61,6 +61,21 @@ CONCEPT_GROUPS: tuple[tuple[str, ...], ...] = (
 )
 
 
+# Relative time phrases and the days they cover, counted from today: (phrases, first, last).
+# last=None means the end of the current month. The days become date entities, so
+# "what is due this week" matches emails whose deadline (or other dates) fall in it.
+# ponytail: matches dates written in the summary, not the received time, so "emails I got
+# today" only finds emails that mention today's date; add received_time if that comes up.
+RELATIVE_WINDOWS: tuple[tuple[tuple[str, ...], int, int | None], ...] = (
+    (("today", "tonight", "hôm nay", "今天", "今日", "วันนี้"), 0, 0),
+    (("tomorrow", "ngày mai", "明天", "明日", "พรุ่งนี้"), 1, 1),
+    (("this week", "tuần này", "本週", "本周", "這週", "这周", "這星期", "这星期", "今週", "สัปดาห์นี้"), 0, 7),
+    (("next week", "tuần sau", "tuần tới", "下週", "下周", "下星期", "来週", "來週", "สัปดาห์หน้า"), 7, 14),
+    (("this month", "tháng này", "本月", "這個月", "这个月", "今月", "เดือนนี้"), 0, None),
+    (("upcoming", "coming up", "soon", "sắp tới", "即將", "近期"), 0, 14),
+)
+
+
 FIELD_WEIGHTS: dict[str, float] = {
     "subject": 8.0,
     "subject_en": 8.0,
@@ -99,6 +114,7 @@ class QueryFeatures:
     active_concepts: tuple[tuple[str, ...], ...]
     active_concept_indices: tuple[int, ...]
     dates: DateSignals
+    time_window: bool = False
 
 
 @dataclass(frozen=True)
@@ -269,10 +285,33 @@ def extract_date_signals(text: str) -> DateSignals:
     return DateSignals(frozenset(full_dates), frozenset(month_days))
 
 
-def build_query_features(query: str) -> QueryFeatures:
+def _relative_window(query: str, today: date) -> tuple[set[date], set[str]]:
+    """Days covered by phrases like "this week" or "下週", and the phrases found."""
+    normalized, folded = normalize_text(query), fold_accents(query)
+    days: set[date] = set()
+    phrases: set[str] = set()
+    for group, first_offset, last_offset in RELATIVE_WINDOWS:
+        hits = {phrase for phrase in group if _phrase_in_text(phrase, normalized, folded)}
+        if not hits:
+            continue
+        phrases |= hits
+        first = today + timedelta(days=first_offset)
+        if last_offset is None:
+            last = date(today.year + today.month // 12, today.month % 12 + 1, 1) - timedelta(days=1)
+        else:
+            last = today + timedelta(days=last_offset)
+        days.update(first + timedelta(days=i) for i in range((last - first).days + 1))
+    return days, phrases
+
+
+def build_query_features(query: str, today: date | None = None) -> QueryFeatures:
     normalized = normalize_text(query)
     folded = fold_accents(query)
     original_terms = _tokenize(normalized)
+    window_days, window_phrases = _relative_window(query, today or date.today())
+    for phrase in window_phrases:
+        # "this week" is now a date range; its words would only add noise as terms.
+        original_terms -= _tokenize(phrase)
     original_phrases: set[str] = set()
     expanded_phrases: set[str] = set()
     active_concepts: list[tuple[str, ...]] = []
@@ -290,6 +329,7 @@ def build_query_features(query: str) -> QueryFeatures:
     for phrase in expanded_phrases:
         expanded_terms.update(_tokenize(phrase))
     expanded_terms.difference_update(original_terms)
+    explicit_dates = extract_date_signals(query)
 
     return QueryFeatures(
         normalized=normalized,
@@ -300,7 +340,11 @@ def build_query_features(query: str) -> QueryFeatures:
         expanded_phrases=frozenset(normalize_text(p) for p in expanded_phrases),
         active_concepts=tuple(active_concepts),
         active_concept_indices=tuple(active_concept_indices),
-        dates=extract_date_signals(query),
+        dates=DateSignals(
+            explicit_dates.full_dates | {day.isoformat() for day in window_days},
+            explicit_dates.month_days | {day.strftime("%m-%d") for day in window_days},
+        ),
+        time_window=bool(window_days),
     )
 
 
@@ -553,8 +597,9 @@ def _score_document(
         + (1 if matched_date else 0)
     )
     # A multi-concept query should not be considered relevant because one common
-    # word happened to appear in an otherwise unrelated email.
-    if query_signal_count >= 3 and matched_query_signals < 2:
+    # word happened to appear in an otherwise unrelated email. A date inside the
+    # asked time window ("this week") is the point of such a question, so it suffices.
+    if query_signal_count >= 3 and matched_query_signals < 2 and not (features.time_window and matched_date):
         return None
 
     return RetrievalCandidate(
@@ -572,12 +617,13 @@ def retrieve_emails(
     top_k: int,
     *,
     preferred_ids: Iterable[int] = (),
+    today: date | None = None,
 ) -> list[RetrievalCandidate]:
     valid_emails = [email for email in emails if (email.get("summary", "") or "").strip()]
     if not valid_emails or top_k <= 0:
         return []
 
-    features = build_query_features(query)
+    features = build_query_features(query, today)
     documents = [prepare_email(email) for email in valid_emails]
     coarse_candidates = [
         (coarse_score, document)

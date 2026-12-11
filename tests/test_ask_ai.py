@@ -12,6 +12,7 @@ import statistics
 import sys
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -135,6 +136,21 @@ CORPUS = [_distractor(1), _email(158), _distractor(2, "Medium")]
 def test_unicode_normalization_and_accent_folding():
     assert normalize_text("ＣＧＵ   CAMPUS") == "cgu campus"
     assert fold_accents("Khử trùng ĐẠI HỌC") == "khu trung dai hoc"
+
+
+def test_relative_time_phrases_become_date_windows():
+    july_15 = date(2026, 7, 15)  # email 158: key submission 07-17, operation 07-19
+    for query in ["What deadlines do I have this week?", "本週有什麼截止日？", "Hạn chót tuần này là gì?", "สัปดาห์นี้มีอะไรต้องทำ"]:
+        assert [c.email["id"] for c in retrieve_emails(CORPUS, query, 5, today=july_15)] == [158], query
+    # Later in the month only the scholarship distractors (due 08-01) fall in "this week".
+    assert {c.email["id"] for c in retrieve_emails(CORPUS, "what is due this week", 5, today=date(2026, 7, 28))} == {1, 2}
+    assert [c.email["id"] for c in retrieve_emails(CORPUS, "anything tomorrow?", 5, today=date(2026, 7, 18))] == [158]
+    assert retrieve_emails(CORPUS, "anything due today?", 5, today=date(2026, 7, 25)) == []
+
+    features = build_query_features("deadlines this month", july_15)
+    assert "month" not in features.original_terms and features.time_window
+    assert "2026-07-31" in features.dates.full_dates and "2026-08-01" not in features.dates.full_dates
+    assert not build_query_features("campus disinfection", july_15).time_window
 
 
 def test_token_and_phrase_deduplication():
