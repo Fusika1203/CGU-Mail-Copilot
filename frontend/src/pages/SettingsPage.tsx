@@ -215,7 +215,7 @@ function SettingsStyles() {
       .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: none; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; }
       .settings-segment.is-active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
       .settings-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); flex-shrink: 0; }
-      .settings-var { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 5px 9px; border-radius: 6px; border: 1px dashed ${C.accent}; background: ${C.accentSoft}; color: ${C.accentDark}; cursor: pointer; }
+      .settings-var { font-family: inherit; font-size: 13px; padding: 5px 9px; border-radius: 6px; border: 1px dashed ${C.accent}; background: ${C.accentSoft}; color: ${C.accentDark}; cursor: pointer; }
       .settings-var:hover { background: var(--accent-soft-hover); }
       .settings-details { margin-top: 14px; border-top: 1px solid ${C.border}; padding-top: 10px; }
       .settings-details summary { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: ${C.text}; cursor: pointer; list-style: none; padding: 4px 0; }
