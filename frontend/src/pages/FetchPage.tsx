@@ -17,9 +17,6 @@ interface FetchPageProps {
   onAutoFetchChange?: (on: boolean) => Promise<void>;
 }
 
-type Log = { type: 'info' | 'success' | 'error'; msg: string; at: string };
-const stamp = () => new Date().toTimeString().slice(0, 8);
-
 export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKeyConfigured, onAutoFetchChange }: FetchPageProps) {
   const [autoError, setAutoError] = useState<string | null>(null);
   const toggleAutoFetch = async (on: boolean) => {
@@ -30,7 +27,8 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
   const [maxSummarize, setMaxSummarize] = useDefaultState(defaults.max_to_process);
   const [cguOnly, setCguOnly] = useDefaultState(defaults.cgu_only);
   const [confirmed, setConfirmed] = useState(false);
-  const [logs, setLogs] = useState<Log[]>([]);
+  // ponytail: only error lines are kept, so failures stay explainable without a log panel.
+  const [errors, setErrors] = useState<string[]>([]);
   const [fetching, setFetching] = useState(false);
   const [report, setReport] = useState<{ successful: number; failed: number } | null>(null);
   const [counts, setCounts] = useState({ ok: 0, failed: 0 });
@@ -52,13 +50,13 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
 
   const successRef = useRef(0);
   const failRef = useRef(0);
-  const push = (type: Log['type'], msg: string) => setLogs(prev => [...prev, { type, msg, at: stamp() }]);
+  const pushError = (msg: string) => setErrors(prev => [...prev, msg]);
 
   const handleFetch = async () => {
     if (!confirmed) return;
     setFetching(true);
     setReport(null);
-    setLogs([{ type: 'info', msg: 'Connecting to backend…', at: stamp() }]);
+    setErrors([]);
     successRef.current = 0;
     failRef.current = 0;
     setCounts({ ok: 0, failed: 0 });
@@ -69,7 +67,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scan_limit: scanLimit, max_to_process: maxSummarize, cgu_only: cguOnly }),
       });
-      if (!res.ok) { push('error', `Backend error: ${await res.text()}`); return; }
+      if (!res.ok) { pushError(`Backend error: ${await res.text()}`); return; }
       if (!res.body) throw new Error('No response body from server');
 
       const reader = res.body.getReader();
@@ -86,11 +84,9 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
           if (!trimmed.startsWith('data: ')) continue;
           try {
             const event = JSON.parse(trimmed.slice(6)) as { type: string; message: string; progress: number | null };
-            const logType: Log['type'] = event.type === 'error' ? 'error' : event.type === 'success' || event.type === 'done' ? 'success' : 'info';
             if (event.type === 'success') successRef.current++;
-            if (event.type === 'error') failRef.current++;
+            if (event.type === 'error') { failRef.current++; pushError(event.message); }
             setCounts({ ok: successRef.current, failed: failRef.current });
-            push(logType, event.message);
             if (event.type === 'done') {
               setReport({ successful: successRef.current, failed: failRef.current });
               onFetchComplete?.();
@@ -101,7 +97,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
         }
       }
     } catch (err) {
-      push('error', `Connection failed: ${err}`);
+      pushError(`Connection failed: ${err}`);
     } finally {
       // Clear "fetching" even if the stream ended without a "done" event.
       setFetching(false);
@@ -196,8 +192,14 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
           {report && (
             <div className={`callout ${report.failed === 0 ? 'callout-ok' : 'callout-danger'}`} style={{ marginTop: 18 }} role="status">
               {report.failed === 0 ? <CheckCircle2 size={18} aria-hidden="true" /> : <XCircle size={18} aria-hidden="true" />}
-              <span className="num"><strong>{report.successful} new {report.successful === 1 ? 'email' : 'emails'} added to your inbox</strong>{report.failed > 0 ? `, ${report.failed} failed. See the log for details.` : '.'}</span>
+              <span className="num"><strong>{report.successful} new {report.successful === 1 ? 'email' : 'emails'} added to your inbox</strong>{report.failed > 0 ? `, ${report.failed} failed.` : '.'}</span>
             </div>
+          )}
+
+          {errors.length > 0 && (
+            <ul className="fetch-errors" role="alert">
+              {errors.map((m, i) => <li key={i}>{m}</li>)}
+            </ul>
           )}
 
           <button type="button" className="btn btn-primary btn-block fetch-go" onClick={() => void handleFetch()} disabled={blocked || !confirmed || fetching}>
@@ -208,16 +210,6 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
             : !confirmed && !fetching && <p className="hint" style={{ textAlign: 'center' }}>Tick the quota box above to enable fetching.</p>}
         </section>
 
-        <section className="fetch-log" aria-label="Live log">
-          <h2 className="fetch-log-title">Live log</h2>
-          <div className="fetch-log-body" aria-live="polite">
-            {logs.length === 0
-              ? <p className="fetch-log-empty">Progress appears here line by line once a fetch starts.</p>
-              : logs.map((l, i) => (
-                <p key={i} className={`log-${l.type}`}><time className="num">{l.at}</time>{l.msg}</p>
-              ))}
-          </div>
-        </section>
       </div>
     </div>
   );
