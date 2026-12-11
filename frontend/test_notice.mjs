@@ -1,7 +1,7 @@
-// Unit check for dueOf() in src/lib/notice.ts. No app, no network: `node frontend/test_notice.mjs`
+// Unit check for dueOf() and the inbox sort orders in src/lib/notice.ts. No app, no network: `node frontend/test_notice.mjs`
 // (Node 23.6+ strips the TypeScript types).
 import assert from 'node:assert/strict';
-import { dueOf } from './src/lib/notice.ts';
+import { dueOf, sortByDue, sortByNewest } from './src/lib/notice.ts';
 
 const today = new Date(2026, 11, 11); // 2026-12-11
 const due = deadline => dueOf({ deadline, supersededBy: null, latestDeadline: null }, today)?.iso;
@@ -13,4 +13,19 @@ assert.equal(due('2026-11-02 to 2026-12-11, course withdrawal application period
 // All dates passed: the latest one, whatever the order.
 assert.equal(due('- 2026-12-05 interview\n- 2026-11-20 application deadline'), '2026-12-05');
 assert.equal(due('Not specified'), undefined);
-console.log('test_notice: 4 passed');
+
+const email = (id, deadline, receivedTime, priority = 'Medium') => ({ id, deadline, receivedTime, priority, supersededBy: null, latestDeadline: null });
+const inbox = [
+  email(1, '2026-05-21', '2026-05-01 09:00:00+00:00', 'High'), // long overdue
+  email(2, '2026-12-10', '2026-12-01 09:00:00+00:00'),         // just missed
+  email(3, null, '2026-12-11 09:00:00+00:00'),
+  email(4, '2026-12-20', '2026-11-01 09:00:00+00:00'),
+  email(5, '2026-12-14', '', 'Low'),                           // no received time
+  email(6, '2026-12-20', '2026-10-01 09:00:00+00:00', 'High'),
+];
+const order = sort => [...inbox].sort(sort).map(e => e.id);
+// Newest received first, unknown received time last.
+assert.deepEqual(order(sortByNewest), [3, 2, 4, 6, 1, 5]);
+// Dates ahead (then priority), undated, passed with the most recent first.
+assert.deepEqual(order((a, b) => sortByDue(a, b, today)), [5, 6, 4, 3, 2, 1]);
+console.log('test_notice: 6 passed');
