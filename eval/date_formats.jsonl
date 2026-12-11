@@ -1,0 +1,28 @@
+// ROC-1: ways CGU emails write dates, with the right answer. Test cases for RET-2 (search) and CARD-2 (verified deadline).
+// full: dates with a year that must be found. month_day: MM-DD found when the text has no year. Both empty = must find no date (trap).
+// Drafted by an AI agent from common CGU / Taiwan formats; HengB to confirm each one appears in real CGU mail and add any missing.
+{"text": "115年12月15日", "full": ["2026-12-15"], "month_day": [], "note": "全數字民國年（最常見）"}
+{"text": "民國115年12月15日", "full": ["2026-12-15"], "month_day": [], "note": "前面加「民國」"}
+{"text": "中華民國115年12月15日", "full": ["2026-12-15"], "month_day": [], "note": "公文格式"}
+{"text": "即日起至115年12月15日止", "full": ["2026-12-15"], "month_day": [], "note": "報名期間：即日起至…止"}
+{"text": "繳費至115年12月15日止", "full": ["2026-12-15"], "month_day": [], "note": "日期前緊接中文字"}
+{"text": "115年12月15日（星期二）下午5時前", "full": ["2026-12-15"], "month_day": [], "note": "星期與時間"}
+{"text": "115.12.15", "full": ["2026-12-15"], "month_day": [], "note": "點分隔民國年"}
+{"text": "115/12/15", "full": ["2026-12-15"], "month_day": [], "note": "斜線分隔民國年"}
+{"text": "115.12.15（二）", "full": ["2026-12-15"], "month_day": [], "note": "點分隔加星期"}
+{"text": "2026年12月15日", "full": ["2026-12-15"], "month_day": [], "note": "西元年加年月日"}
+{"text": "2026/12/15", "full": ["2026-12-15"], "month_day": [], "note": "斜線西元年"}
+{"text": "2026.12.15", "full": ["2026-12-15"], "month_day": [], "note": "點分隔西元年"}
+{"text": "2026-12-15", "full": ["2026-12-15"], "month_day": [], "note": "ISO 格式"}
+{"text": "12月15日（二）", "full": [], "month_day": ["12-15"], "note": "沒有年份"}
+{"text": "12/15（二）", "full": [], "month_day": ["12-15"], "note": "斜線月日加星期，沒有年份"}
+{"text": "12/15(週二)17:00前", "full": [], "month_day": ["12-15"], "note": "月日加時間，沒有年份"}
+{"text": "12/15-12/19", "full": [], "month_day": ["12-15", "12-19"], "note": "月日區間，沒有年份"}
+{"text": "自115年12月1日起至12月15日止", "full": ["2026-12-01", "2026-12-15"], "month_day": [], "note": "區間：結束日沿用開頭的年份"}
+{"text": "115年12月15日至19日", "full": ["2026-12-15", "2026-12-19"], "month_day": [], "note": "區間：結束日只寫日"}
+{"text": "116年1月9日", "full": ["2027-01-09"], "month_day": [], "note": "跨年：民國116年是2027年"}
+{"text": "一百一十五年十二月十五日", "full": ["2026-12-15"], "month_day": [], "note": "國字數字（公文）"}
+{"text": "Dec. 15, 2026", "full": ["2026-12-15"], "month_day": [], "note": "英文縮寫月份"}
+{"text": "December 15, 2026", "full": ["2026-12-15"], "month_day": [], "note": "英文完整月份"}
+{"text": "115學年度第2學期", "full": [], "month_day": [], "note": "陷阱：學年度不是日期"}
+{"text": "中午12:10", "full": [], "month_day": [], "note": "陷阱：時間不是日期"}
