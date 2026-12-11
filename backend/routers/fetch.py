@@ -1,4 +1,4 @@
-"""POST /api/fetch — scan Outlook, summarize new emails, stream SSE progress."""
+"""POST /api/fetch — scan Outlook (Windows) or Apple Mail (macOS), summarize new emails, stream SSE progress."""
 from __future__ import annotations
 
 import asyncio
@@ -28,15 +28,19 @@ def _is_cgu_email(item) -> bool:
 
 def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyncio.Queue[dict | None]"):
     """
-    Runs in a dedicated thread with COM initialized.
+    Runs in a dedicated thread (with COM initialized on Windows).
     Emits FetchLogEvent dicts into the async queue; puts None as the sentinel when done.
     """
-    import pythoncom
+    on_windows = sys.platform == "win32"
+    source = "Outlook" if on_windows else "Apple Mail"
 
     def emit(type_: str, message: str, progress: int | None = None) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, {"type": type_, "message": message, "progress": progress})
 
-    pythoncom.CoInitialize()
+    if on_windows:
+        import pythoncom
+
+        pythoncom.CoInitialize()
     try:
         # Make project root importable (email_processor/db_writer/utils live there)
         root = str(PROJECT_DIR)
@@ -54,7 +58,12 @@ def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyn
             save_summary_record,
             summarize_selected_email,
         )
-        from utils import clean_text, get_attachment_names, get_latest_inbox_mail_items
+        from utils import clean_text, get_attachment_names
+
+        if on_windows:
+            from utils import get_latest_inbox_mail_items as get_mail_items
+        else:
+            from apple_mail import get_latest_apple_mail_items as get_mail_items
 
         import email_processor
 
@@ -65,12 +74,12 @@ def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyn
         emit("log", "Initializing database...")
         init_database()
 
-        emit("log", f"Scanning last {req.scan_limit} emails from Outlook Inbox...")
+        emit("log", f"Scanning last {req.scan_limit} emails from {source} Inbox...")
         try:
-            all_items = get_latest_inbox_mail_items(limit=req.scan_limit)
+            all_items = get_mail_items(limit=req.scan_limit)
         except Exception as exc:
-            emit("error", f"Cannot access Outlook: {exc}")
-            emit("done", "Fetch stopped: could not access Outlook.", 100)
+            emit("error", f"Cannot access {source}: {exc}")
+            emit("done", f"Fetch stopped: could not access {source}.", 100)
             return
 
         emit("log", f"Found {len(all_items)} mail item(s) in scan window.")
@@ -158,7 +167,8 @@ def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyn
         emit("error", f"Unexpected error: {exc}")
         emit("done", "Fetch stopped due to an unexpected error.", 100)
     finally:
-        pythoncom.CoUninitialize()
+        if on_windows:
+            pythoncom.CoUninitialize()
         loop.call_soon_threadsafe(queue.put_nowait, None)  # sentinel → generator exits
 
 
