@@ -134,6 +134,8 @@ def _select_emails(emails: list[dict], req: DigestRequest, now: datetime | None 
       2. CGU-only   3. priority/type   4. drop empty summaries
       5. sort by priority (High, Medium, Low)   6. newest first within a priority
       7. cap at min(max_emails, DIGEST_MAX_EMAILS)
+      8. an outdated notice brings its newer notice along, so the digest can state (and
+         cite) the current date even when the correction fell outside the filters
 
     `emails` is expected newest-first (the caller's SQL orders by received_time
     DESC); the priority sort below is stable, so step 6 falls out for free.
@@ -170,10 +172,19 @@ def _select_emails(emails: list[dict], req: DigestRequest, now: datetime | None 
 
     selected.sort(key=lambda e: _PRIORITY_ORDER.get(e.get("priority", "").lower(), 3))
     limit = min(req.max_emails, DIGEST_MAX_EMAILS)
-    return selected[:limit]
+    selected = selected[:limit]
+
+    by_id = {e.get("id"): e for e in emails}
+    selected_ids = {e.get("id") for e in selected}
+    for e in list(selected):
+        newer_id = e.get("superseded_by")
+        if newer_id in by_id and newer_id not in selected_ids:
+            selected.append(by_id[newer_id])
+            selected_ids.add(newer_id)
+    return selected
 
 
-def _build_context(emails: list[dict], by_id: dict[int, dict] | None = None) -> str:
+def _build_context(emails: list[dict]) -> str:
     """Compact, language-neutral per-email context.
 
     Sends only the fields a digest needs and prefers the English source fields
@@ -183,7 +194,7 @@ def _build_context(emails: list[dict], by_id: dict[int, dict] | None = None) -> 
     _build_prompt) so it echoes the exact citation format back, matching the
     convention used by /api/chat.
     """
-    by_id = by_id or {int(e["id"]): e for e in emails}
+    sent_by_id = {int(e["id"]): e for e in emails}
     parts = []
     for e in emails:
         subject = e.get("subject_en") or e.get("subject") or ""
@@ -199,7 +210,7 @@ def _build_context(emails: list[dict], by_id: dict[int, dict] | None = None) -> 
             f"Required actions: {actions}\n"
             f"Deadline: {deadline}"
         )
-        note = deadline_update_note(e, by_id)
+        note = deadline_update_note(e, sent_by_id)
         if note:
             block += f"\nDeadline tracking: {note}"
         parts.append(block)
@@ -291,16 +302,7 @@ def generate_digest(req: DigestRequest):
         ).fetchall()
 
     emails = annotate_deadline_updates(db_rows_to_summaries(rows))
-    by_id = {int(e["id"]): e for e in emails}
     selected = _select_emails(emails, req)
-    # An outdated notice brings its newer notice along, so the digest can state (and
-    # cite) the current date even when the correction fell outside the filters.
-    selected_ids = {int(e["id"]) for e in selected}
-    for e in list(selected):
-        newer_id = e.get("superseded_by")
-        if newer_id and newer_id not in selected_ids and newer_id in by_id:
-            selected.append(by_id[newer_id])
-            selected_ids.add(newer_id)
 
     if not selected:
         return DigestResponse(
@@ -309,7 +311,7 @@ def generate_digest(req: DigestRequest):
         )
 
     ids = [e["id"] for e in selected]
-    prompt = _build_prompt(req, _build_context(selected, by_id))
+    prompt = _build_prompt(req, _build_context(selected))
 
     try:
         client = get_llm_client()

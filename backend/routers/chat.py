@@ -59,8 +59,8 @@ def _with_deadline_updates(
     return candidates + extra
 
 
-def _build_context(candidates: list[RetrievalCandidate], by_id: dict[int, dict] | None = None) -> str:
-    by_id = by_id or {int(c.email["id"]): c.email for c in candidates}
+def _build_context(candidates: list[RetrievalCandidate]) -> str:
+    sent_by_id = {int(c.email["id"]): c.email for c in candidates}
     parts = []
     for candidate in candidates:
         email = candidate.email
@@ -78,7 +78,7 @@ def _build_context(candidates: list[RetrievalCandidate], by_id: dict[int, dict] 
             ("Suggested next step (English)", email.get("suggested_next_step_en", "")),
             ("Attachment summary", email.get("attachment_summary", "") or extract_field(summary, "Attachment summary")),
         ]
-        update_note = deadline_update_note(email, by_id)
+        update_note = deadline_update_note(email, sent_by_id)
         if update_note:
             structured_values.append(("Deadline tracking", update_note))
         details = "\n".join(
@@ -209,7 +209,7 @@ def ask_chat(req: ChatRequest):
         )
 
     candidates = _with_deadline_updates(candidates, by_id)
-    context = _build_context(candidates, by_id)
+    context = _build_context(candidates)
     settings = load_settings()
     prompt = f"""You are CGU Mail Copilot, a local assistant for an international student at Chang Gung University.
 
