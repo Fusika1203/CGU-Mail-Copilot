@@ -31,21 +31,59 @@ STOPWORDS = {
 }
 
 
+# Thai is written without spaces and there is no Thai word segmenter here, so Thai
+# questions match only through these phrases (and RELATIVE_WINDOWS). Each group
+# carries English words, so a Thai phrase reaches every email through its English
+# fields whatever the summary language.
+# ponytail: dictionary-only Thai; a segmenter or embeddings (docs/MULTILINGUAL_RAG_PLAN.md)
+# lifts this ceiling once questions outgrow the vocabulary below.
 CONCEPT_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("deadline", "due date", "hạn chót", "hết hạn", "期限", "截止"),
-    ("scholarship", "fellowship", "học bổng", "獎學金"),
-    ("thesis", "dissertation", "luận văn", "論文"),
-    ("register", "registration", "enrollment", "đăng ký", "選課", "報名"),
-    ("visa", "arc", "residence permit", "居留證"),
-    ("course", "class", "môn học", "khóa học", "課程"),
-    ("tuition", "school fee", "học phí", "學費"),
-    ("research", "nghiên cứu", "研究"),
-    ("semester", "học kỳ", "學期"),
-    ("internship", "thực tập", "實習"),
-    ("lab", "laboratory", "phòng thí nghiệm", "實驗室"),
-    ("extension", "extend", "gia hạn", "延期", "延長"),
+    (
+        "deadline", "due date", "hạn chót", "hết hạn", "期限", "截止",
+        "วันสุดท้าย", "กำหนดส่ง", "หมดเขต", "ภายในวัน",
+    ),
+    ("scholarship", "fellowship", "học bổng", "獎學金", "ทุน"),
+    ("thesis", "dissertation", "luận văn", "論文", "วิทยานิพนธ์"),
+    ("register", "registration", "enrollment", "đăng ký", "選課", "報名", "ลงทะเบียน"),
+    ("visa", "arc", "residence permit", "居留證", "วีซ่า"),
+    ("course", "class", "môn học", "khóa học", "課程", "วิชา"),
+    ("tuition", "school fee", "học phí", "學費", "ค่าเล่าเรียน"),
+    ("research", "nghiên cứu", "研究", "วิจัย"),
+    ("semester", "học kỳ", "學期", "เทอม", "ภาคเรียน"),
+    ("internship", "thực tập", "實習", "ฝึกงาน"),
+    ("lab", "laboratory", "phòng thí nghiệm", "實驗室", "ห้องแล็บ"),
+    ("extension", "extend", "gia hạn", "延期", "延長", "ขยายเวลา"),
     ("submit", "submission", "nộp", "繳交"),
-    ("attachment", "attached file", "tệp đính kèm", "附件"),
+    ("attachment", "attached file", "tệp đính kèm", "附件", "ไฟล์แนบ"),
+    ("withdraw", "withdrawal", "drop a course", "rút môn", "停修", "ถอนรายวิชา", "ถอนวิชา"),
+    ("pre-selection", "preselection", "course selection", "chọn môn", "預選", "เลือกรายวิชา", "เลือกวิชา"),
+    ("dormitory", "dorm", "student housing", "ký túc xá", "宿舍", "หอพัก"),
+    ("move out", "move-out", "dọn ra", "chuyển ra", "退宿", "ย้ายออก"),
+    ("winter break", "winter vacation", "nghỉ đông", "寒假", "ฤดูหนาว"),
+    ("holiday", "kỳ nghỉ", "假期", "วันหยุด"),
+    ("new year", "năm mới", "元旦", "ปีใหม่"),
+    ("shuttle", "shuttle bus", "xe đưa đón", "接駁車", "รถรับส่ง"),
+    (
+        "financial aid", "financial assistance", "grant", "subsidy", "trợ cấp",
+        "助學", "補助", "เงินช่วยเหลือ", "เงินอุดหนุน",
+    ),
+    ("ministry of education", "moe", "bộ giáo dục", "教育部", "กระทรวงศึกษาธิการ"),
+    ("study abroad", "du học", "學海", "出國", "เรียนต่างประเทศ"),
+    (
+        "international student", "international students", "foreign student",
+        "sinh viên quốc tế", "境外生", "外籍生", "นักศึกษาต่างชาติ",
+    ),
+    (
+        "event", "events", "workshop", "workshops", "lecture", "lectures", "seminar",
+        "seminars", "sự kiện", "hội thảo", "活動", "講座", "演講", "工作坊",
+        "กิจกรรม", "บรรยาย", "สัมมนา", "เวิร์กช็อป",
+    ),
+    ("artwork", "art", "arts", "tác phẩm", "nghệ thuật", "作品", "藝文", "ผลงาน", "ศิลปะ"),
+    ("survey", "questionnaire", "khảo sát", "問卷", "แบบสอบถาม", "แบบสำรวจ"),
+    (
+        "gift card", "voucher", "raffle", "lucky draw", "thẻ quà tặng", "phiếu quà tặng",
+        "bốc thăm", "禮券", "抽獎", "บัตรของขวัญ", "ลุ้น",
+    ),
     (
         "disinfection", "disinfect", "sanitize", "sanitization", "sanitation",
         "khử trùng", "tiêu độc", "消毒",
@@ -61,18 +99,31 @@ CONCEPT_GROUPS: tuple[tuple[str, ...], ...] = (
 )
 
 
-# Relative time phrases and the days they cover, counted from today: (phrases, first, last).
-# last=None means the end of the current month. The days become date entities, so
-# "what is due this week" matches emails whose deadline (or other dates) fall in it.
+def _days_ahead(first: int, last: int):
+    return lambda today: (today + timedelta(days=first), today + timedelta(days=last))
+
+
+def _next_calendar_week(today: date) -> tuple[date, date]:
+    monday = today + timedelta(days=7 - today.weekday())  # on a Sunday this is tomorrow
+    return monday, monday + timedelta(days=6)
+
+
+def _rest_of_month(today: date) -> tuple[date, date]:
+    return today, date(today.year + today.month // 12, today.month % 12 + 1, 1) - timedelta(days=1)
+
+
+# Relative time phrases and the (first, last) days they cover, given today. The days
+# become date entities, so "what is due this week" matches emails whose deadline (or
+# other dates) fall in it.
 # ponytail: matches dates written in the summary, not the received time, so "emails I got
 # today" only finds emails that mention today's date; add received_time if that comes up.
-RELATIVE_WINDOWS: tuple[tuple[tuple[str, ...], int, int | None], ...] = (
-    (("today", "tonight", "hôm nay", "今天", "今日", "วันนี้"), 0, 0),
-    (("tomorrow", "ngày mai", "明天", "明日", "พรุ่งนี้"), 1, 1),
-    (("this week", "tuần này", "本週", "本周", "這週", "这周", "這星期", "这星期", "今週", "สัปดาห์นี้"), 0, 7),
-    (("next week", "tuần sau", "tuần tới", "下週", "下周", "下星期", "来週", "來週", "สัปดาห์หน้า"), 7, 14),
-    (("this month", "tháng này", "本月", "這個月", "这个月", "今月", "เดือนนี้"), 0, None),
-    (("upcoming", "coming up", "soon", "sắp tới", "即將", "近期"), 0, 14),
+RELATIVE_WINDOWS = (
+    (("today", "tonight", "hôm nay", "今天", "今日", "วันนี้"), _days_ahead(0, 0)),
+    (("tomorrow", "ngày mai", "明天", "明日", "พรุ่งนี้"), _days_ahead(1, 1)),
+    (("this week", "tuần này", "本週", "本周", "這週", "这周", "這星期", "这星期", "今週", "สัปดาห์นี้"), _days_ahead(0, 7)),
+    (("next week", "tuần sau", "tuần tới", "下週", "下周", "下星期", "来週", "來週", "สัปดาห์หน้า"), _next_calendar_week),
+    (("this month", "tháng này", "本月", "這個月", "这个月", "今月", "เดือนนี้"), _rest_of_month),
+    (("upcoming", "coming up", "soon", "sắp tới", "即將", "近期"), _days_ahead(0, 14)),
 )
 
 
@@ -94,7 +145,9 @@ FIELD_WEIGHTS: dict[str, float] = {
 
 STRONG_FIELDS = set(FIELD_WEIGHTS)
 TOKEN_RE = re.compile(r"[\w\u4e00-\u9fff]+", re.UNICODE)
-CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+# Scripts written without spaces (Chinese, Thai): phrases match as substrings.
+CJK_RE = re.compile(r"[\u4e00-\u9fff\u0e00-\u0e7f]")
+THAI_RE = re.compile(r"[\u0e00-\u0e7f]")
 
 
 @dataclass(frozen=True)
@@ -168,7 +221,8 @@ class RetrievalCandidate:
 @lru_cache(maxsize=50_000)
 def normalize_text(text: str) -> str:
     text = unicodedata.normalize("NFKC", text or "").casefold()
-    text = re.sub(r"[^\w\u4e00-\u9fff/-]+", " ", text, flags=re.UNICODE)
+    # Thai vowel and tone marks are not \w; keep them so Thai words stay whole.
+    text = re.sub(r"[^\w\u4e00-\u9fff\u0e00-\u0e7f/-]+", " ", text, flags=re.UNICODE)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -192,6 +246,8 @@ def _tokenize(text: str) -> set[str]:
             continue
         if token.isdigit():
             continue  # numeric dates are handled as structured date entities
+        if THAI_RE.search(token):
+            continue  # an unsegmented Thai run is a whole clause, not a word; see CONCEPT_GROUPS
         if not CJK_RE.search(token) and len(token) < 3:
             continue
         tokens.add(token)
@@ -209,6 +265,11 @@ def _phrase_in_text(phrase: str, normalized: str, folded: str) -> bool:
 @lru_cache(maxsize=2_000)
 def _phrase_forms(phrase: str) -> tuple[str, str]:
     return normalize_text(phrase), fold_accents(phrase)
+
+
+@lru_cache(maxsize=None)
+def _group_forms(group: tuple[str, ...]) -> frozenset[str]:
+    return frozenset(normalize_text(phrase) for phrase in group)
 
 
 def _safe_date(year: int, month: int, day: int) -> str | None:
@@ -277,9 +338,9 @@ def extract_date_signals(text: str) -> DateSignals:
     for match in re.finditer(rf"\b(\d{{1,2}})\s+({month_pattern})(?:\s+(20\d{{2}}))?\b", lowered):
         add(int(match.group(3)) if match.group(3) else None, months[match.group(2)], int(match.group(1)))
 
-    for match in re.finditer(r"(?:ngày\s+)?(\d{1,2})(?:\s+tháng\s+|[/-])(\d{1,2})(?:\s+năm\s+(20\d{2}))?", lowered):
+    for match in re.finditer(r"(?<!\d)(?:ngày\s+)?(\d{1,2})(?:\s+tháng\s+|[/-])(\d{1,2})(?:\s+năm\s+(20\d{2}))?", lowered):
         add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
-    for match in re.finditer(r"(?:ngay\s+)?(\d{1,2})(?:\s+thang\s+|[/-])(\d{1,2})(?:\s+nam\s+(20\d{2}))?", folded_source):
+    for match in re.finditer(r"(?<!\d)(?:ngay\s+)?(\d{1,2})(?:\s+thang\s+|[/-])(\d{1,2})(?:\s+nam\s+(20\d{2}))?", folded_source):
         add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
 
     return DateSignals(frozenset(full_dates), frozenset(month_days))
@@ -290,16 +351,12 @@ def _relative_window(query: str, today: date) -> tuple[set[date], set[str]]:
     normalized, folded = normalize_text(query), fold_accents(query)
     days: set[date] = set()
     phrases: set[str] = set()
-    for group, first_offset, last_offset in RELATIVE_WINDOWS:
+    for group, window in RELATIVE_WINDOWS:
         hits = {phrase for phrase in group if _phrase_in_text(phrase, normalized, folded)}
         if not hits:
             continue
         phrases |= hits
-        first = today + timedelta(days=first_offset)
-        if last_offset is None:
-            last = date(today.year + today.month // 12, today.month % 12 + 1, 1) - timedelta(days=1)
-        else:
-            last = today + timedelta(days=last_offset)
+        first, last = window(today)
         days.update(first + timedelta(days=i) for i in range((last - first).days + 1))
     return days, phrases
 
@@ -536,6 +593,12 @@ def _score_document(
                 matched_terms.add(representative)
                 matched_fields.add(field_name)
                 core_signals.add(f"concept:{group[0]}")
+                # A synonym hit in a headline field answers the query phrase across
+                # languages ("หอพัก" or "ký túc xá" found as "dormitory" in the English
+                # subject). Long fields (detailed summary, attachments) mention too much
+                # in passing to count.
+                if weight >= 4.0:
+                    matched_original_phrases.update(features.original_phrases & _group_forms(group))
                 strong_match = strong_match or field_name in STRONG_FIELDS
 
         for term in features.original_terms:
