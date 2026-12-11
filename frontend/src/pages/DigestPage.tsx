@@ -74,6 +74,10 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
   const matchingCount = useMemo(() => matchEmails(emails, selectionOpts).length, [emails, selectionOpts]);
   const previewEmails = useMemo(() => selectForDigest(emails, selectionOpts), [emails, selectionOpts]);
 
+  // selectForDigest() appends newer deadline notices after the capped selection; label those rows.
+  const selectedCount = Math.min(matchingCount, maxEmails, DIGEST_CAP);
+  const hasAdded = previewEmails.length > selectedCount;
+
   const capped = matchingCount > DIGEST_CAP;
   const sliderMax = Math.max(1, Math.min(matchingCount, DIGEST_CAP));
   const [prevSliderMax, setPrevSliderMax] = useState(sliderMax);
@@ -203,7 +207,7 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
             {capped && (
               <div className="callout callout-warn" style={{ marginTop: 10 }}>
                 <CircleAlert size={17} aria-hidden="true" />
-                <span>A digest reads at most <strong className="num">{DIGEST_CAP}</strong> emails, highest priority first. Narrow the range or filters to choose which.</span>
+                <span>A digest reads at most <strong className="num">{DIGEST_CAP}</strong> emails, highest priority first, plus any newer email that changes one of their deadlines. Narrow the range or filters to choose which.</span>
               </div>
             )}
           </div>
@@ -270,9 +274,9 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
               <p className="digest-list-empty">No emails match the current options.</p>
             ) : (
               <>
-                <p className="digest-list-note">Highest priority first, newest within each priority. This is exactly what is sent, in this order.{resultMeta ? ' Emails the digest does not mention are marked Not cited.' : ''}</p>
+                <p className="digest-list-note">Highest priority first, newest within each priority.{hasAdded ? ' Newer emails that change a deadline are added at the end.' : ''} This is exactly what is sent, in this order.{resultMeta ? ' Emails the digest does not mention are marked Not cited.' : ''}</p>
                 <ol className="digest-rows">
-                  {previewEmails.map(e => {
+                  {previewEmails.map((e, i) => {
                     const used = resultMeta ? resultMeta.ids.includes(e.id) : null;
                     const due = dueOf(e);
                     const type = TYPE_META[e.emailType] ?? TYPE_META.other;
@@ -283,7 +287,7 @@ export default function DigestPage({ emails, onOpenEmail, defaults, defaultLangu
                         <Seal priority={e.priority} size="sm" />
                         <span className="digest-row-main">
                           <span className="digest-row-title"><NoBreakDates text={e.subjectEN || e.subject} /></span>
-                          <span className="digest-row-sub num">{used === false && <span className="not-cited">Not cited</span>}<span className="band-type">{type.label}</span> · received {receivedLabel(e.receivedTime)}{due ? ` · due ${due.iso}` : ''}</span>
+                          <span className="digest-row-sub num">{i >= selectedCount && <span className="added-newer">Added: newer deadline</span>}{used === false && <span className="not-cited">Not cited</span>}<span className="band-type">{type.label}</span> · received {receivedLabel(e.receivedTime)}{due ? ` · due ${due.iso}` : ''}</span>
                         </span>
                         <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpenEmail(e.id)}>Open</button>
                       </li>
