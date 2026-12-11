@@ -28,11 +28,14 @@ export const TYPE_META: Record<EmailType, { label: string; group: TypeGroup }> =
 
 export const EMAIL_TYPES = Object.keys(TYPE_META) as EmailType[];
 
-/** Convert ROC calendar dates (115年12月15日) to Gregorian YYYY-MM-DD. */
+/** Convert Chinese-style dates to YYYY-MM-DD: ROC years (115年12月15日, 民國115年…) get +1911,
+ *  4-digit years (2026年12月15日) are already Gregorian. The lookbehind stops a 4-digit year
+ *  from being read as its last 3 digits (2026年 used to become 21937). */
 export function convertRoc(text: string): string {
-  return text.replace(/(\d{2,3})年(\d{1,2})月(\d{1,2})日/g, (_, y, m, d) =>
-    `${parseInt(y) + 1911}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
-  );
+  return text.replace(/(?<!\d)(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, y: string, m: string, d: string) => {
+    const year = y.length === 4 ? parseInt(y) : parseInt(y) + 1911;
+    return `${year}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  });
 }
 
 /** One item per line; strips leading "- " / "• " bullets. */
