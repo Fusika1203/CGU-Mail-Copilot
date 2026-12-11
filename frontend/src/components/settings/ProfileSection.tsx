@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { RotateCcw, ShieldAlert } from 'lucide-react';
 import type { StudentProfile, DegreeLevel, StudyStage, ChineseLevel } from '../../lib/settings';
 import { Button, Card, Field, Grid, Select, TagInput, TextInput, Toggle } from './ui';
@@ -26,6 +27,7 @@ export default function ProfileSection({ profile, onChange, onReset }: {
   onChange: (p: StudentProfile) => void;
   onReset: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const set = <K extends keyof StudentProfile>(key: K, value: StudentProfile[K]) => onChange({ ...profile, [key]: value });
 
   return (
@@ -33,7 +35,15 @@ export default function ProfileSection({ profile, onChange, onReset }: {
       <Card
         title="Student profile"
         description={<>The model reads this through <code className="settings-code">{'{{student_profile}}'}</code> to decide whether an email applies to you, for example a dormitory notice when you do not live in a dorm.</>}
-        action={<Button variant="ghost" onClick={onReset}><RotateCcw size={14} aria-hidden="true" /> Reset profile</Button>}
+        action={confirming ? (
+          <span role="group" aria-label="Confirm profile reset" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12.5, color: C.muted }}>Reset to defaults?</span>
+            <Button variant="primary" autoFocus onClick={() => { onReset(); setConfirming(false); }}>Confirm</Button>
+            <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+          </span>
+        ) : (
+          <Button variant="ghost" onClick={() => setConfirming(true)}><RotateCcw size={14} aria-hidden="true" /> Reset profile</Button>
+        )}
       >
         <Grid>
           <Field label="Degree" htmlFor="pf-degree">
