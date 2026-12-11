@@ -2,7 +2,7 @@
 
 Local app that helps international students at Chang Gung University (CGU) read university emails, which are mostly in Traditional Chinese with key details in attachments. Each email becomes an action card (priority, type, deadline, required actions) in the student's reading language plus English, and students can ask questions across saved emails with cited answers. GenAI term project, Team 06.
 
-Stack: Python FastAPI backend, React 19 + TypeScript + Vite 8 + Tailwind 4 frontend, SQLite, CGU AIR (OpenAI-compatible) for LLM and vision calls. Fetching real mail uses Outlook desktop on Windows (`pywin32`).
+Stack: Python FastAPI backend, React 19 + TypeScript + Vite 8 + Tailwind 4 frontend, SQLite, CGU AIR (OpenAI-compatible) for LLM and vision calls. Fetching real mail uses Outlook desktop on Windows (`pywin32`) or Apple Mail on macOS (`osascript`).
 
 ## Run
 
@@ -19,7 +19,7 @@ cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to
 ## Tests (no CGU AIR calls, no quota)
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_apple_mail.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_ui.mjs   # Puppeteer + local Chrome against a running app; /api/chat is mocked
@@ -34,6 +34,7 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `email_processor.py` | Pipeline: email body (HTML tables kept as rows), attachments (PDF text, image PDFs rendered to PNG for vision, DOCX, XLSX, TXT, images), final summary call |
 | `db_writer.py` | SQLite persistence, `init_database()` migrations, forward/duplicate detection, `summarize_selected_email()` |
 | `utils.py` | Outlook COM helpers and text cleaning |
+| `apple_mail.py` | macOS fetch: Apple Mail via JXA, raw emails wrapped as Outlook-shaped `MimeMailItem` so the pipeline runs unchanged |
 | `backend/deps.py` | `DB_PATH`, `get_llm_client()`, `db_connection(path)`, summary field parser |
 | `backend/services/prompts.py` | Prompt templates: editable sample prompt, locked safety rule and output format, variable filling |
 | `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
@@ -90,7 +91,7 @@ The model must cite every specific claim as `[Email #<id>]`. The backend rejects
 
 - **CGU AIR**: `gpt-5.6-luna` is a reasoning model; reasoning tokens share `max_completion_tokens` with the answer. Budgets: summary 8000, vision 4000, Ask AI 5000, digest 8000. Too low a budget returns an empty string; `describe_empty_completion()` reports why. Off campus, `CGU_VERIFY_SSL=false` may be needed. Use Chat Completions, not the Responses API.
 - **SQLite**: `with sqlite3.connect(...)` does not close the connection. Use `db_connection(path)`. Routers pass their own imported `DB_PATH` so tests can monkeypatch it.
-- **Dedup**: forwards get a new Message-ID, so `fetch.py` also matches Outlook `ConversationID` + normalized subject + attachment names before calling the LLM.
+- **Dedup**: forwards get a new Message-ID, so `fetch.py` also matches Outlook `ConversationID` + normalized subject + attachment names before calling the LLM. On macOS the conversation ID comes from the `Thread-Index` header; mail without it (many bulk notices) skips forward dedup rather than guessing by subject.
 - **React**: reset state on prop change with the "adjust state while rendering" pattern (see `useDefaultState`), not `useEffect`; fetch-on-mount effects wrap the call in a nested async IIFE for the `react-hooks` lint rule. Ask AI, Digest, Fetch and Settings stay mounted (`display: none`) so results and unsaved edits survive tab switches.
 - **Digest selection** exists twice (backend `_select_emails`, frontend `digestSelection.ts`) so the preview matches what is sent. Change both.
 - **Privacy**: never commit `.env`, `data/`, real emails, attachments or screenshots of a real inbox (`frontend/test_screenshots/` is ignored). Logs record query hashes and IDs, not email text. Examples in code, tests and docs use fictional offices and addresses.
@@ -99,4 +100,4 @@ The model must cite every specific claim as `[Email #<id>]`. The backend rejects
 
 - Retrieval is lexical; Thai and unsegmented Chinese queries match poorly. See `docs/MULTILINGUAL_RAG_PLAN.md`.
 - `.doc` and `.xls` attachments are not supported; attachment context is cut at 14,000 characters.
-- Fetch needs Windows + Outlook; there is no `.eml` import yet.
+- Fetch needs Outlook on Windows or Apple Mail on macOS (New Outlook for Mac has no AppleScript). Apple Mail must have the CGU account (Internet Accounts > Microsoft Exchange) with attachments downloaded. There is no `.eml` import yet; `MimeMailItem` already parses raw emails for it.

@@ -59,7 +59,7 @@ export default function DefaultsSection({ draft, onChange, onReset }: {
 
       <Card title="Fetch" description="Starting values on the Fetch page. Each new email costs at least one CGU AIR call, more with attachments.">
         <Grid>
-          <Field label="Emails to scan (1–100)" htmlFor="df-scan" helper="Most recent Outlook Inbox items to look at.">
+          <Field label="Emails to scan (1–100)" htmlFor="df-scan" helper="Most recent Inbox items to look at.">
             <NumberInput id="df-scan" value={fetch.scan_limit} min={1} max={100} onChange={v => onChange({ fetch: { ...fetch, scan_limit: v } })} />
           </Field>
           <Field label="Maximum to summarize (1–50)" htmlFor="df-max" helper="New emails summarized per run; the rest wait for the next run.">

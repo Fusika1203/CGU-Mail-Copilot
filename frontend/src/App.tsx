@@ -234,7 +234,7 @@ export default function App() {
         </div>
         <div style={{ display: activeTab === 'fetch' ? 'block' : 'none' }}>
           <FetchPage onFetchComplete={loadEmails} defaults={settings.fetch}
-            outlookAvailable={settingsEnv?.status.outlook_available ?? null}
+            mailSource={settingsEnv?.status.mail_source}
             apiKeyConfigured={settingsEnv?.status.api_key_configured ?? null} />
         </div>
         <div style={{ display: activeTab === 'settings' ? 'block' : 'none' }}>
