@@ -57,7 +57,7 @@ export default function DefaultsSection({ draft, onChange, onReset }: {
         </div>
       </Card>
 
-      <Card title="Fetch" description="Starting values on the Fetch page. Each new email costs at least one CGU AIR call, more with attachments.">
+      <Card title="Fetch" description="Starting values on the Fetch page, also used by auto-fetch. Each new email costs at least one CGU AIR call, more with attachments.">
         <Grid>
           <Field label="Emails to scan (1–100)" htmlFor="df-scan" helper="Most recent Inbox items to look at.">
             <NumberInput id="df-scan" value={fetch.scan_limit} min={1} max={100} onChange={v => onChange({ fetch: { ...fetch, scan_limit: v } })} />
@@ -70,6 +70,19 @@ export default function DefaultsSection({ draft, onChange, onReset }: {
           <Toggle label="CGU emails only" description="Only summarize mail from cgu.edu.tw or mentioning Chang Gung."
             checked={fetch.cgu_only} onChange={v => onChange({ fetch: { ...fetch, cgu_only: v } })} />
         </div>
+        <div style={{ marginTop: 8 }}>
+          <Toggle label="Fetch automatically"
+            description={`While the backend runs, summarize up to ${fetch.max_to_process} new emails every ${fetch.auto_interval_minutes} minutes. Uses CGU AIR quota without asking each time.`}
+            checked={fetch.auto_fetch} onChange={v => onChange({ fetch: { ...fetch, auto_fetch: v } })} />
+        </div>
+        {fetch.auto_fetch && (
+          <Grid>
+            <Field label="Check every (10–720 minutes)" htmlFor="df-auto-interval">
+              <NumberInput id="df-auto-interval" value={fetch.auto_interval_minutes} min={10} max={720}
+                onChange={v => onChange({ fetch: { ...fetch, auto_interval_minutes: v } })} />
+            </Field>
+          </Grid>
+        )}
       </Card>
     </>
   );

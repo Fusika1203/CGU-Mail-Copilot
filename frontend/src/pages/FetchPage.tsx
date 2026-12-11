@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleAlert, CloudDownload, Loader2, XCircle } from 'lucide-react';
 import type { AppSettings } from '../lib/settings';
+import { Toggle } from '../components/settings/ui';
 import { useDefaultState } from '../lib/useDefaultState';
 import './fetch.css';
 
@@ -12,12 +13,19 @@ interface FetchPageProps {
   mailSource: 'Outlook' | 'Apple Mail' | null | undefined;
   /** From /api/settings status; null while unknown. */
   apiKeyConfigured: boolean | null;
+  /** Saves Settings > Fetch > auto_fetch; undefined until settings have loaded. */
+  onAutoFetchChange?: (on: boolean) => Promise<void>;
 }
 
 type Log = { type: 'info' | 'success' | 'error'; msg: string; at: string };
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
-export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKeyConfigured }: FetchPageProps) {
+export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKeyConfigured, onAutoFetchChange }: FetchPageProps) {
+  const [autoError, setAutoError] = useState<string | null>(null);
+  const toggleAutoFetch = async (on: boolean) => {
+    setAutoError(null);
+    try { await onAutoFetchChange?.(on); } catch (e) { setAutoError(e instanceof Error ? e.message : 'Could not save.'); }
+  };
   const [scanLimit, setScanLimit] = useDefaultState(defaults.scan_limit);
   const [maxSummarize, setMaxSummarize] = useDefaultState(defaults.max_to_process);
   const [cguOnly, setCguOnly] = useDefaultState(defaults.cgu_only);
@@ -26,6 +34,21 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
   const [fetching, setFetching] = useState(false);
   const [report, setReport] = useState<{ successful: number; failed: number } | null>(null);
   const [counts, setCounts] = useState({ ok: 0, failed: 0 });
+
+  // Last background run, from /api/fetch/auto, refreshed every minute while auto-fetch is on.
+  const [autoLast, setAutoLast] = useState<{ at?: string; result?: string }>({});
+  useEffect(() => {
+    if (!defaults.auto_fetch) return;
+    const load = async () => {
+      try {
+        const res = await fetch('/api/fetch/auto');
+        if (res.ok) setAutoLast(await res.json());
+      } catch { /* backend not running */ }
+    };
+    void (async () => { await load(); })();
+    const id = window.setInterval(() => { void load(); }, 60_000);
+    return () => window.clearInterval(id);
+  }, [defaults.auto_fetch]);
 
   const successRef = useRef(0);
   const failRef = useRef(0);
@@ -95,6 +118,14 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
         <div>
           <h1 className="page-title">Fetch mail</h1>
           <p className="page-lede">Reads your newest messages from {mailSource ?? 'your mail app'}, skips anything already saved (forwards included), and turns each new one into an action card in your inbox.</p>
+          {onAutoFetchChange && (
+            <Toggle label="Fetch automatically"
+              description={defaults.auto_fetch
+                ? `On: every ${defaults.auto_interval_minutes} min, up to ${defaults.max_to_process} new emails, using CGU AIR quota without asking. ${autoLast.at ? `Last run ${autoLast.at.slice(11, 16)}: ${autoLast.result}` : 'First run within a minute.'}`
+                : `Off. When on, summarizes up to ${defaults.max_to_process} new emails every ${defaults.auto_interval_minutes} min while the backend runs. Interval and limits: Settings > Defaults > Fetch.`}
+              checked={defaults.auto_fetch} onChange={v => { void toggleAutoFetch(v); }} />
+          )}
+          {autoError && <p className="hint" role="alert">Auto-fetch not saved: {autoError}</p>}
         </div>
       </div>
 

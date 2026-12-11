@@ -28,7 +28,7 @@ export interface AppSettings {
   languages: { summary_language: ApiLanguage; answer_language: ApiLanguage };
   ask_ai: { top_k: number };
   digest: { default_range: DigestRangeApi; include_low_priority: boolean; cgu_only: boolean };
-  fetch: { scan_limit: number; max_to_process: number; cgu_only: boolean };
+  fetch: { scan_limit: number; max_to_process: number; cgu_only: boolean; auto_fetch: boolean; auto_interval_minutes: number };
 }
 
 export interface SettingsStatus {
@@ -72,7 +72,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
   languages: { summary_language: 'English', answer_language: 'English' },
   ask_ai: { top_k: 10 },
   digest: { default_range: 'Last 7 days', include_low_priority: true, cgu_only: false },
-  fetch: { scan_limit: 20, max_to_process: 10, cgu_only: false },
+  fetch: { scan_limit: 20, max_to_process: 10, cgu_only: false, auto_fetch: false, auto_interval_minutes: 30 },
 };
 
 export const LANGUAGE_OPTIONS: { api: ApiLanguage; label: string }[] = [

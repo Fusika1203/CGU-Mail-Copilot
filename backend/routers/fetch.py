@@ -3,16 +3,30 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from backend.deps import PROJECT_DIR
+from backend.deps import CGU_API_KEY, PROJECT_DIR
 from backend.schemas import FetchRequest
+from backend.services.settings_store import load_settings
 
 router = APIRouter(prefix="/api/fetch", tags=["fetch"])
+logger = logging.getLogger("cgu.fetch")
+
+# One fetch at a time: a manual fetch and an auto-fetch over the same inbox would both
+# see an email as new and summarize it twice.
+_FETCH_LOCK = threading.Lock()
+
+# Last automatic run, for the Fetch page: {"at": ISO time, "result": final message}.
+AUTO_FETCH_LAST: dict[str, str] = {}
+AUTO_FETCH_CHECK_SECONDS = 60
 
 _CGU_KEYWORDS = ["cgu.edu.tw", "chang gung", "長庚", "cgu"]
 
@@ -27,6 +41,22 @@ def _is_cgu_email(item) -> bool:
 
 
 def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyncio.Queue[dict | None]"):
+    """Run one fetch, or report that another one is still running."""
+    if not _FETCH_LOCK.acquire(blocking=False):
+        for event in (
+            {"type": "error", "message": "Another fetch is already running. Try again when it finishes.", "progress": None},
+            {"type": "done", "message": "Fetch skipped: another fetch is running.", "progress": 100},
+            None,
+        ):
+            loop.call_soon_threadsafe(queue.put_nowait, event)
+        return
+    try:
+        _fetch_new_mail(req, loop, queue)
+    finally:
+        _FETCH_LOCK.release()
+
+
+def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyncio.Queue[dict | None]"):
     """
     Runs in a dedicated thread (with COM initialized on Windows).
     Emits FetchLogEvent dicts into the async queue; puts None as the sentinel when done.
@@ -170,6 +200,56 @@ def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyn
         if on_windows:
             pythoncom.CoUninitialize()
         loop.call_soon_threadsafe(queue.put_nowait, None)  # sentinel → generator exits
+
+
+async def _run_fetch(req: FetchRequest) -> tuple[str, int]:
+    """Run one fetch with nobody watching; return its final message and error count."""
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+    worker = loop.run_in_executor(None, _sync_fetch, req, loop, queue)
+    result, errors = "", 0
+    while (event := await queue.get()) is not None:
+        if event["type"] == "error":
+            errors += 1
+        elif event["type"] == "done":
+            result = event["message"]
+    await worker
+    return result, errors
+
+
+async def auto_fetch_loop() -> None:
+    """Fetch on the interval set in Settings for as long as the backend runs.
+
+    Settings are re-read every minute, so turning auto-fetch on or off needs no restart,
+    and the first run comes within a minute of turning it on.
+    """
+    last_started: float | None = None
+    while True:
+        await asyncio.sleep(AUTO_FETCH_CHECK_SECONDS)
+        try:
+            fetch_settings = load_settings().fetch
+            if not fetch_settings.auto_fetch or not CGU_API_KEY:
+                continue
+            now = time.monotonic()
+            if last_started is not None and now - last_started < fetch_settings.auto_interval_minutes * 60:
+                continue
+            last_started = now
+            result, errors = await _run_fetch(FetchRequest(
+                scan_limit=fetch_settings.scan_limit,
+                max_to_process=fetch_settings.max_to_process,
+                cgu_only=fetch_settings.cgu_only,
+            ))
+            if errors:
+                result += f" {errors} error(s): run a fetch from this page to see them."
+            AUTO_FETCH_LAST.update(at=datetime.now().isoformat(timespec="seconds"), result=result)
+            logger.info("auto_fetch %s", result)  # counts only, never email text
+        except Exception as exc:  # keep the loop alive; CancelledError still stops it
+            logger.warning("auto_fetch failed: %s", type(exc).__name__)
+
+
+@router.get("/auto")
+def auto_fetch_status() -> dict[str, str]:
+    return AUTO_FETCH_LAST
 
 
 @router.post("")
