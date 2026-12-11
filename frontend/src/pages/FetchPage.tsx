@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, CircleAlert, CloudDownload, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, CircleAlert, CloudDownload, Loader2, XCircle } from 'lucide-react';
 import type { AppSettings } from '../lib/settings';
 import { Toggle } from '../components/settings/ui';
 import { useDefaultState } from '../lib/useDefaultState';
@@ -17,6 +17,8 @@ interface FetchPageProps {
   onAutoFetchChange?: (on: boolean) => Promise<void>;
 }
 
+type Log = { type: 'info' | 'success' | 'error'; msg: string; at: string };
+
 export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKeyConfigured, onAutoFetchChange }: FetchPageProps) {
   const [autoError, setAutoError] = useState<string | null>(null);
   const toggleAutoFetch = async (on: boolean) => {
@@ -27,8 +29,11 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
   const [maxSummarize, setMaxSummarize] = useDefaultState(defaults.max_to_process);
   const [cguOnly, setCguOnly] = useDefaultState(defaults.cgu_only);
   const [confirmed, setConfirmed] = useState(false);
-  // ponytail: only error lines are kept, so failures stay explainable without a log panel.
-  const [errors, setErrors] = useState<string[]>([]);
+  // Every progress line of the last fetch. The newest one is always visible while fetching, errors
+  // are listed under the result, and the full log opens on request.
+  const [logs, setLogs] = useState<Log[]>([]);
+  const [showLog, setShowLog] = useState(false);
+  const errors = logs.filter(l => l.type === 'error');
   const [fetching, setFetching] = useState(false);
   const [report, setReport] = useState<{ successful: number; failed: number } | null>(null);
   const [counts, setCounts] = useState({ ok: 0, failed: 0 });
@@ -50,13 +55,13 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
 
   const successRef = useRef(0);
   const failRef = useRef(0);
-  const pushError = (msg: string) => setErrors(prev => [...prev, msg]);
+  const push = (type: Log['type'], msg: string) => setLogs(prev => [...prev, { type, msg, at: new Date().toTimeString().slice(0, 8) }]);
 
   const handleFetch = async () => {
     if (!confirmed) return;
     setFetching(true);
     setReport(null);
-    setErrors([]);
+    setLogs([]);
     successRef.current = 0;
     failRef.current = 0;
     setCounts({ ok: 0, failed: 0 });
@@ -67,7 +72,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scan_limit: scanLimit, max_to_process: maxSummarize, cgu_only: cguOnly }),
       });
-      if (!res.ok) { pushError(`Backend error: ${await res.text()}`); return; }
+      if (!res.ok) { push('error', `Backend error: ${await res.text()}`); return; }
       if (!res.body) throw new Error('No response body from server');
 
       const reader = res.body.getReader();
@@ -85,7 +90,8 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
           try {
             const event = JSON.parse(trimmed.slice(6)) as { type: string; message: string; progress: number | null };
             if (event.type === 'success') successRef.current++;
-            if (event.type === 'error') { failRef.current++; pushError(event.message); }
+            if (event.type === 'error') failRef.current++;
+            push(event.type === 'error' ? 'error' : event.type === 'success' || event.type === 'done' ? 'success' : 'info', event.message);
             setCounts({ ok: successRef.current, failed: failRef.current });
             if (event.type === 'done') {
               setReport({ successful: successRef.current, failed: failRef.current });
@@ -97,7 +103,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
         }
       }
     } catch (err) {
-      pushError(`Connection failed: ${err}`);
+      push('error', `Connection failed: ${err}`);
     } finally {
       // Clear "fetching" even if the stream ended without a "done" event.
       setFetching(false);
@@ -185,6 +191,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
                 <span className="num">Working… {counts.ok} saved{counts.failed ? `, ${counts.failed} failed` : ''}</span>
               </div>
               <div className="fetch-bar"><i /></div>
+              <p className="fetch-current">{logs.at(-1)?.msg ?? 'Connecting…'}</p>
               <p className="hint">Emails with attachments take longer. You can switch tabs; the fetch keeps going.</p>
             </div>
           )}
@@ -198,8 +205,23 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
 
           {errors.length > 0 && (
             <ul className="fetch-errors" role="alert">
-              {errors.map((m, i) => <li key={i}>{m}</li>)}
+              {errors.map((l, i) => <li key={i}>{l.msg}</li>)}
             </ul>
+          )}
+
+          {logs.length > 0 && (
+            <div className="fetch-log">
+              <button type="button" className="btn btn-sm btn-ghost" aria-expanded={showLog} aria-controls="fetch-log" onClick={() => setShowLog(v => !v)}>
+                <ChevronDown size={15} aria-hidden="true" style={{ transform: showLog ? 'rotate(180deg)' : 'none' }} /> {showLog ? 'Hide details' : 'Show details'}
+              </button>
+              {showLog && (
+                <div id="fetch-log" className="fetch-log-body" role="region" aria-label="Fetch details" tabIndex={0}>
+                  <div>
+                    {logs.map((l, i) => <p key={i} className={`log-${l.type}`}><time className="num">{l.at}</time><span>{l.msg}</span></p>)}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           <button type="button" className="btn btn-primary btn-block fetch-go" onClick={() => void handleFetch()} disabled={blocked || !confirmed || fetching}>
