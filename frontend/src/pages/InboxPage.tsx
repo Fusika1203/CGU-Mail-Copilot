@@ -32,11 +32,11 @@ function useNarrow(): boolean {
 
 type View = LaneId | 'all';
 const VIEWS: { id: View; label: string; empty: string }[] = [
+  { id: 'all',     label: 'All',       empty: 'No saved emails.' },
   { id: 'week',    label: 'This week', empty: 'Nothing to start this week.' },
   { id: 'missed',  label: 'Missed',    empty: 'No missed deadlines.' },
   { id: 'later',   label: 'Later',     empty: 'Nothing later or undated.' },
   { id: 'done',    label: 'Done',      empty: 'Emails you mark done appear here.' },
-  { id: 'all',     label: 'All',       empty: 'No saved emails.' },
 ];
 
 function downloadCSV(emails: Email[]) {
@@ -81,9 +81,9 @@ export default function InboxPage({
   }
   counts.set('all', filtered.length);
 
-  // Start on "This week" when anything is due; once the student picks a view, keep it.
+  // Start on "All"; once the student picks a view, keep it.
   const [pickedView, setPickedView] = useState<View | null>(null);
-  const view: View = pickedView ?? ((counts.get('week') ?? 0) > 0 ? 'week' : 'all');
+  const view: View = pickedView ?? 'all';
   // Emails marked done here stay visible (shown as done) until the student changes view,
   // so the row does not vanish under the cursor.
   const [stickyIds, setStickyIds] = useState<Set<number>>(() => new Set());
