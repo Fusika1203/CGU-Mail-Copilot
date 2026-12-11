@@ -16,6 +16,7 @@ interface InboxPageProps {
   onDoneChange: (id: number, done: boolean) => void;
   onDeleteEmail: (id: number) => Promise<boolean>;
   onReclassify: (id: number, patch: { priority?: Priority; emailType?: EmailType }) => Promise<boolean>;
+  onResummarize: (id: number) => Promise<string | null>;
   onGoToFetch: () => void;
 }
 
@@ -57,7 +58,7 @@ function downloadCSV(emails: Email[]) {
 }
 
 export default function InboxPage({
-  emails, filters, onFiltersChange, selectedEmailId, onSelectedChange, doneIds, onDoneChange, onDeleteEmail, onReclassify, onGoToFetch,
+  emails, filters, onFiltersChange, selectedEmailId, onSelectedChange, doneIds, onDoneChange, onDeleteEmail, onReclassify, onResummarize, onGoToFetch,
 }: InboxPageProps) {
   const narrow = useNarrow();
   const [needsActionOnly, setNeedsActionOnly] = useState(false);
@@ -271,6 +272,7 @@ export default function InboxPage({
             actionDone={doneIds.has(selected.id)}
             onActionChange={done => markDone(selected.id, done)}
             onReclassify={patch => onReclassify(selected.id, patch)}
+            onResummarize={() => onResummarize(selected.id)}
             onOpenEmail={id => open(id)}
             onDelete={async () => {
               const ok = await onDeleteEmail(selected.id);

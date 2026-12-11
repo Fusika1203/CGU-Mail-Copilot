@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, CalendarClock, History, Mail, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RotateCcw, Trash2,
+  ArrowLeft, CalendarClock, History, Mail, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RefreshCw, RotateCcw, Trash2,
   TriangleAlert, X,
 } from 'lucide-react';
 import type { Attachment, Email, EmailType, Priority } from '../../types';
@@ -23,6 +23,8 @@ interface EmailDetailProps {
   onActionChange: (done: boolean) => void;
   onReclassify: (patch: { priority?: Priority; emailType?: EmailType }) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
+  /** Summarize again with the current prompt and settings; resolves to an error message or null. */
+  onResummarize: () => Promise<string | null>;
   /** Open another saved email, used by the deadline-change notices. */
   onOpenEmail?: (id: number) => void;
 }
@@ -44,7 +46,7 @@ function Lines({ text }: { text: string }) {
 }
 
 /** The reading pane: one email turned into an action card. */
-export default function EmailDetail({ email, onClose, stacked, focusOnOpen = false, actionDone, onActionChange, onReclassify, onDelete, onOpenEmail }: EmailDetailProps) {
+export default function EmailDetail({ email, onClose, stacked, focusOnOpen = false, actionDone, onActionChange, onReclassify, onDelete, onResummarize, onOpenEmail }: EmailDetailProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const undoneRef = useRef<HTMLButtonElement>(null);
   const [toggled, setToggled] = useState(false);
@@ -61,6 +63,14 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [resummarizing, setResummarizing] = useState(false);
+  const [resummarizeError, setResummarizeError] = useState('');
+  const resummarize = async () => {
+    setResummarizing(true); setResummarizeError('');
+    const error = await onResummarize();
+    setResummarizing(false);
+    if (error) setResummarizeError(error);
+  };
 
   // Reset drafts when the email is reclassified elsewhere (the parent remounts on a new email).
   const resetKey = `${email.priority}|${email.emailType}`;
@@ -317,7 +327,7 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
         )}
 
         <details className="reader-section manage">
-          <summary>Fix classification or delete</summary>
+          <summary>Fix classification, summarize again or delete</summary>
           <p className="hint" style={{ marginTop: -4, marginBottom: 12 }}>Correct the priority or type if the AI got it wrong. Changes save to this email.</p>
           <div className="manage-row">
             <div>
@@ -345,6 +355,17 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
               {saveError && <span className="manage-error" role="alert">{saveError}</span>}
             </div>
           )}
+
+          <div className="manage-actions">
+            <button type="button" className="btn btn-sm" onClick={() => void resummarize()} disabled={resummarizing}>
+              <RefreshCw size={15} aria-hidden="true" /> {resummarizing ? 'Summarizing…' : 'Re-summarize'}
+            </button>
+            <span className="hint" role={resummarizeError ? undefined : 'status'}>
+              {resummarizing ? 'Reading the email again from your mailbox. This can take a minute.'
+                : 'Reads the email again and rewrites this card with the current prompt and language (one AI call).'}
+            </span>
+            {resummarizeError && <span className="manage-error" role="alert">{resummarizeError}</span>}
+          </div>
 
           <div className="danger-zone">
             {confirmDelete ? (

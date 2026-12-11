@@ -214,6 +214,20 @@ export default function App() {
     }
   }, []);
 
+  // One CGU AIR call: the backend reads the original email again and summarizes it with the
+  // current prompt and settings. Returns an error message, or null on success.
+  const resummarizeEmail = useCallback(async (id: number): Promise<string | null> => {
+    try {
+      const res = await fetch(`/api/emails/${id}/resummarize`, { method: 'POST' });
+      if (!res.ok) return await readError(res);
+      const updated = await res.json();
+      setEmails(prev => prev.map(e => e.id === id ? toEmail(updated) : e));
+      return null;
+    } catch {
+      return 'Could not reach the backend. Check that it is running.';
+    }
+  }, []);
+
   const dueCount = emails.filter(e => laneOf(e, doneIds.has(e.id)) === 'week').length;
   const openInInbox = useCallback((id: number) => { setInboxFocusId(id); setActiveTab('inbox'); }, []);
   const changeTab = useCallback((t: Tab) => { if (t === 'settings') openSettings(); else setActiveTab(t); }, [openSettings]);
@@ -239,6 +253,7 @@ export default function App() {
             onDoneChange={setDone}
             onDeleteEmail={deleteEmail}
             onReclassify={reclassifyEmail}
+            onResummarize={resummarizeEmail}
             onGoToFetch={() => setActiveTab('fetch')}
           />
         )}

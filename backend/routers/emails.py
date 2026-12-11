@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 
 from backend.deps import DB_PATH, db_connection, db_rows_to_summaries
 from backend.schemas import EmailPatchRequest
+from backend.routers.fetch import resummarize_email
 from backend.services.deadline_tracking import annotate_deadline_updates
 
 router = APIRouter(prefix="/api/emails", tags=["emails"])
@@ -105,6 +107,32 @@ def reclassify_email(email_id: int, req: EmailPatchRequest):
         conn.commit()
 
     # Return the same shape as GET, including the cross-email deadline fields.
+    return next(e for e in _load_annotated() if e["id"] == email_id)
+
+
+@router.post("/{email_id}/resummarize")
+def resummarize(email_id: int):
+    """Summarize a saved email again with the current prompt and settings (one CGU AIR call).
+
+    The original email is read again from Outlook or Apple Mail; the row keeps its id.
+    """
+    if not DB_PATH.exists():
+        raise HTTPException(status_code=404, detail="Database not found")
+    with db_connection(DB_PATH) as conn:
+        row = conn.execute(
+            "SELECT message_uid FROM processed_emails WHERE id = ?", (email_id,)
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Email not found")
+
+    summary = resummarize_email(row[0])
+
+    with db_connection(DB_PATH) as conn:
+        conn.execute(
+            "UPDATE processed_emails SET summary = ?, processed_at = ? WHERE id = ?",
+            (summary, datetime.now().isoformat(timespec="seconds"), email_id),
+        )
+        conn.commit()
     return next(e for e in _load_annotated() if e["id"] == email_id)
 
 

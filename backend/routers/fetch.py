@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from backend.deps import CGU_API_KEY, PROJECT_DIR
@@ -90,10 +90,7 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
         )
         from utils import clean_text, get_attachment_names
 
-        if on_windows:
-            from utils import get_latest_inbox_mail_items as get_mail_items
-        else:
-            from apple_mail import get_latest_apple_mail_items as get_mail_items
+        _, get_mail_items = _mail_source()
 
         import email_processor
 
@@ -200,6 +197,61 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
         if on_windows:
             pythoncom.CoUninitialize()
         loop.call_soon_threadsafe(queue.put_nowait, None)  # sentinel → generator exits
+
+
+# ponytail: scans the newest 100 Inbox messages for the saved Message-ID; older mail would
+# need a lookup by Message-ID in Outlook (Restrict) and Apple Mail (whose messageId).
+RESUMMARIZE_SCAN_LIMIT = 100
+
+
+def _mail_source():
+    """(source name, get_mail_items) for this platform."""
+    if sys.platform == "win32":
+        from utils import get_latest_inbox_mail_items
+        return "Outlook", get_latest_inbox_mail_items
+    from apple_mail import get_latest_apple_mail_items
+    return "Apple Mail", get_latest_apple_mail_items
+
+
+def resummarize_email(message_uid: str) -> str:
+    """Summarize one saved email again from the mail source, with the current prompt and settings.
+
+    Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary.
+    """
+    if not CGU_API_KEY:
+        raise HTTPException(status_code=503, detail="CGU_API_KEY is not set. Add it in .env and restart the backend.")
+    if not _FETCH_LOCK.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A fetch is running. Try again when it finishes.")
+    on_windows = sys.platform == "win32"
+    if on_windows:
+        import pythoncom
+
+        pythoncom.CoInitialize()
+    try:
+        root = str(PROJECT_DIR)
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from db_writer import get_message_uid, summarize_selected_email
+
+        source, get_mail_items = _mail_source()
+        try:
+            items = get_mail_items(limit=RESUMMARIZE_SCAN_LIMIT)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"Cannot access {source}: {exc}") from exc
+        item = next((i for i in items if get_message_uid(i) == message_uid), None)
+        if item is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"This email is not in the newest {RESUMMARIZE_SCAN_LIMIT} {source} Inbox messages, so it cannot be read again.",
+            )
+        summary = summarize_selected_email(item)
+        if not summary or not summary.strip():
+            raise HTTPException(status_code=502, detail="The AI returned an empty summary. The old summary is kept.")
+        return summary
+    finally:
+        if on_windows:
+            pythoncom.CoUninitialize()
+        _FETCH_LOCK.release()
 
 
 async def _run_fetch(req: FetchRequest) -> tuple[str, int]:

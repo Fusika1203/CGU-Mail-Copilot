@@ -19,9 +19,10 @@ cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to
 ## Tests (no CGU AIR calls, no quota)
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
+node frontend/test_notice.mjs   # dueOf() unit check, no app needed
 node frontend/test_ui.mjs   # Puppeteer + local Chrome against a running app; /api/chat is mocked
 ```
 
