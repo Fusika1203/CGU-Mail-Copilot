@@ -97,9 +97,11 @@ Suggested next step (English):
 Rules:
 - Do not invent missing information.
 - If there is no deadline, write "Not specified".
+- In "Deadline or important date", write first the date the student must act by (or, with no such deadline, the event date); the app shows the first upcoming date as the due date. Put other dates after it.
 - If there is no required action, write exactly "No action required" in English and nothing else, in every field and whatever the reading language (the app matches this text). Optional activities (registration is optional, open to those interested) are not required actions: mention them in "Suggested next step" instead.
 - Preserve names, dates, times, URLs, document numbers, course codes, and form names exactly.
 - READING LANGUAGE: write "One-sentence summary", "Detailed summary", "Required actions" and "Suggested next step" in {{summary_language}}.
+- Translate every Chinese word or term in those four fields into {{summary_language}}, including administrative terms (for example 停修, 加退選, 休學). Do not leave Chinese characters in them unless {{summary_language}} is Chinese. If the official Chinese name of a form, system or office helps the student find it, put it in parentheses after the translation.
 - Do not transliterate names into {{summary_language}} unless the source already gives that form of the name.
 - If an attachment is only a congratulatory poster or informational poster, do not classify it as High priority.
 - Keep the answer concise but complete.

@@ -105,15 +105,17 @@ export function currentDeadline(email: Email): string | null {
   return email.supersededBy != null && !isEmptyValue(email.latestDeadline) ? email.latestDeadline : email.deadline;
 }
 
-/** The date that matters on a notice: the first one still ahead, else the last one passed. */
+/** The date that matters on a notice: the first one still ahead in the order written, else the
+ *  last one passed. Written order, not earliest: the summary puts the main date first, and a side
+ *  date ("link sent on 2026-12-13" for a 2026-12-14 event) must not become the badge. */
 export function dueOf(email: Email, today = new Date()): Due | null {
   const deadline = currentDeadline(email);
   if (isEmptyValue(deadline)) return null;
-  const dates = [...new Set(convertRoc(deadline ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [])].sort();
+  const dates = [...new Set(convertRoc(deadline ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [])];
   if (dates.length === 0) return null;
   const t0 = startOfDay(today);
   const upcoming = dates.find(d => parseYmd(d) >= t0);
-  const iso = upcoming ?? dates[dates.length - 1];
+  const iso = upcoming ?? dates.reduce((a, b) => (a > b ? a : b));
   return { iso, days: Math.round((parseYmd(iso) - t0) / DAY), count: dates.length };
 }
 
