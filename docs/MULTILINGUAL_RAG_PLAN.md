@@ -114,7 +114,7 @@ ADOPT/HOLD rule: a flag is adopted when mean hit@5 over the four languages rises
 | --- | --- | --- |
 | Thanh Dat Nguyen | vi | Retrieval and index code (WP2 to WP4), evaluation runner, Vietnamese translations and grading |
 | Guan-Heng (Brian) Liu | zh-TW | Answer key for Chinese source emails, Chinese prompts and review, demo flow and UI |
-| Nattakrit Benjapa | th | Thai translations and grading, Thai tokenizer tests, related-work survey, user test with Thai students |
+| Natthakrit Benjapa | th | Thai translations and grading, Thai tokenizer tests, related-work survey, user test with Thai students |
 | Everyone | en | Base questions, report, slides; two check-ins a week; shared decision log |
 
 ## 6. Risks
