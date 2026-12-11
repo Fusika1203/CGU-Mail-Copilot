@@ -263,7 +263,7 @@ console.log('\n[7] FETCH');
 await tab('Fetch mail');
 const t7 = await text();
 check(t7.includes('Fetch mail') && t7.includes('Before you start'), 'Fetch page loaded');
-check(t7.includes('Live log'), 'Live log panel');
+check(!t7.includes('Live log'), 'No live log panel');
 check(await page.$eval('.fetch-go', b => b.disabled), 'Fetch disabled before quota confirmation');
 await page.evaluate(() => Array.from(document.querySelectorAll('.fetch-form input[type=checkbox]')).at(-1)?.click());
 await sleep(200);
