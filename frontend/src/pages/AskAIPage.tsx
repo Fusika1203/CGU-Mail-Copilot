@@ -8,6 +8,9 @@ import NoBreakDates from '../components/NoBreakDates';
 import { renderMarkdown } from '../lib/markdown';
 import './ask.css';
 
+// Must match the backend cap: ChatRequest.history holds 2 messages per turn (schemas.py).
+const MEMORY_TURNS = 10;
+
 const EXAMPLE_QUESTIONS: { code: string; label: string; value: string; lang?: string }[] = [
   { code: 'EN', label: 'Which emails need action this week?', value: 'Which emails need me to do something this week, and by when?' },
   { code: 'EN', label: 'Any lab or radiation safety training due?', value: 'Do I need to complete any lab safety or radiation safety training soon?' },
@@ -128,7 +131,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
     setLoading(true);
     setAnswer(''); setErrorMessage(''); setEmailIdsUsed([]); setRetrieval([]); setRequestState('idle'); setHighlightedSourceId(null);
     try {
-      const history = turns.slice(-3).flatMap(turn => [
+      const history = turns.slice(-MEMORY_TURNS).flatMap(turn => [
         { role: 'user', content: turn.question.slice(0, 1000), email_ids_used: [] },
         { role: 'assistant', content: turn.answer.slice(0, 4000), email_ids_used: turn.emailIdsUsed },
       ]);
@@ -357,8 +360,8 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
             <h2 id="ask-memory-title" className="ask-side-title">Memory</h2>
             <p className="ask-side-empty num">
               {turns.length === 0
-                ? 'Follow-up questions remember the last 3 turns, so you can ask "and when is it due?"'
-                : `Remembering ${Math.min(turns.length, 3)} of ${turns.length} ${turns.length === 1 ? 'turn' : 'turns'} for follow-ups.`}
+                ? `Follow-up questions remember the last ${MEMORY_TURNS} turns, so you can ask "and when is it due?"`
+                : `Remembering ${Math.min(turns.length, MEMORY_TURNS)} of ${turns.length} ${turns.length === 1 ? 'turn' : 'turns'} for follow-ups.`}
             </p>
             {turns.length > 0 && (
               <button type="button" className="btn btn-sm" onClick={clearConversation} style={{ marginTop: 10 }}>
