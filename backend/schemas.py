@@ -57,7 +57,7 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1000)
     top_k: int = Field(default=10, ge=1, le=10)
     language: str = "English"
-    history: list[ChatHistoryItem] = Field(default_factory=list, max_length=6)
+    history: list[ChatHistoryItem] = Field(default_factory=list, max_length=20)  # 10 turns, matches MEMORY_TURNS in AskAIPage.tsx
 
     @field_validator("question")
     @classmethod

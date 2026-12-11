@@ -106,7 +106,7 @@ def _history_context(req: ChatRequest) -> str:
     if not req.history:
         return "No previous conversation."
     lines = []
-    for item in req.history[-6:]:
+    for item in req.history[-20:]:
         source_note = f" [email IDs: {item.email_ids_used}]" if item.email_ids_used else ""
         lines.append(f"{item.role.upper()}{source_note}: {item.content}")
     return "\n".join(lines)
