@@ -152,7 +152,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
       const nextIds: number[] = body.email_ids_used || [];
       const nextRetrieval: RetrievalMatch[] = body.retrieval || [];
       const status: 'matched' | 'no_match' = body.retrieval_status === 'no_match' ? 'no_match' : 'matched';
-      const nextTurns = [...turns, { question: trimmed, answer: nextAnswer, emailIdsUsed: nextIds, status }].slice(-6);
+      const nextTurns = [...turns, { question: trimmed, answer: nextAnswer, emailIdsUsed: nextIds, status }].slice(-MEMORY_TURNS);
       setAnswer(nextAnswer); setEmailIdsUsed(nextIds); setRetrieval(nextRetrieval); setRequestState(status); setTurns(nextTurns);
       saveAskAISession({ turns: nextTurns, answer: nextAnswer, emailIdsUsed: nextIds, retrieval: nextRetrieval, requestState: status });
       if (status === 'matched') setQuestion('');
@@ -361,7 +361,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
             <p className="ask-side-empty num">
               {turns.length === 0
                 ? `Follow-up questions remember the last ${MEMORY_TURNS} turns, so you can ask "and when is it due?"`
-                : `Remembering ${Math.min(turns.length, MEMORY_TURNS)} of ${turns.length} ${turns.length === 1 ? 'turn' : 'turns'} for follow-ups.`}
+                : `Remembering ${turns.length} of ${MEMORY_TURNS} turns for follow-ups.`}
             </p>
             {turns.length > 0 && (
               <button type="button" className="btn btn-sm" onClick={clearConversation} style={{ marginTop: 10 }}>
