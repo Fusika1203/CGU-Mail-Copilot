@@ -101,6 +101,10 @@ class FetchSettings(_Model):
     scan_limit: int = Field(default=20, ge=1, le=100)
     max_to_process: int = Field(default=10, ge=1, le=50)
     cgu_only: bool = False
+    # Background fetch while the backend runs, with the three values above. Off by
+    # default: it spends CGU AIR quota without asking each time.
+    auto_fetch: bool = False
+    auto_interval_minutes: int = Field(default=30, ge=10, le=720)
 
 
 class AppSettings(_Model):

@@ -19,7 +19,7 @@ cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to
 ## Tests (no CGU AIR calls, no quota)
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_ui.mjs   # Puppeteer + local Chrome against a running app; /api/chat is mocked
@@ -40,7 +40,7 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
 | `backend/services/deadline_tracking.py` | Cross-email deadline changes: links a correction to the notice it updates (conversation, or correction keyword + subject bigram match + same type); notes for Ask AI and Digest context |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
-| `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE), `settings` |
+| `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE, plus the auto-fetch loop started in `main.py`'s lifespan; one fetch at a time via `_FETCH_LOCK`), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
 | `frontend/src/lib/` | `settings.ts` (types), `summaryFields.ts` (parser mirror), `digestSelection.ts` (mirror of backend selection), `useDefaultState.ts` |
 | `scripts/` | Seed demo DB, CGU AIR / Outlook checks, one-email and one-attachment runs, retrieval and embedding probes |

@@ -169,6 +169,21 @@ export default function App() {
 
   const settings = settingsEnv?.settings ?? FALLBACK_SETTINGS;
 
+  // The Fetch page's auto-fetch switch saves just that one setting. Only offered once the
+  // real settings are loaded, so it can never save the fallback defaults over them.
+  const setAutoFetch = useCallback(async (on: boolean) => {
+    if (!settingsEnv) return;
+    await saveSettings({ ...settingsEnv.settings, fetch: { ...settingsEnv.settings.fetch, auto_fetch: on } });
+  }, [settingsEnv, saveSettings]);
+
+  // Auto-fetch runs in the backend; reload the list every minute so its new cards appear.
+  const autoFetch = settings.fetch.auto_fetch;
+  useEffect(() => {
+    if (!autoFetch) return;
+    const id = window.setInterval(() => { void loadEmails(); }, 60_000);
+    return () => window.clearInterval(id);
+  }, [autoFetch, loadEmails]);
+
   const deleteEmail = useCallback(async (id: number) => {
     try {
       const res = await fetch(`/api/emails/${id}`, { method: 'DELETE' });
@@ -239,6 +254,7 @@ export default function App() {
         </div>
         <div style={{ display: activeTab === 'fetch' ? 'block' : 'none' }}>
           <FetchPage onFetchComplete={loadEmails} defaults={settings.fetch}
+            onAutoFetchChange={settingsEnv ? setAutoFetch : undefined}
             mailSource={settingsEnv?.status.mail_source}
             apiKeyConfigured={settingsEnv?.status.api_key_configured ?? null} />
         </div>

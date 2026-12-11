@@ -1,12 +1,23 @@
 """FastAPI app entry point for CGU Mail Copilot."""
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.routers import chat, digest, emails, fetch, settings
 
-app = FastAPI(title="CGU Mail Copilot API", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(fetch.auto_fetch_loop())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="CGU Mail Copilot API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
