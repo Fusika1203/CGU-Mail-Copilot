@@ -155,6 +155,8 @@
 .next-step svg { color: var(--accent); }
 .next-step strong { color: var(--accent-ink); }
 .next-step p { margin-top: 2px; }
+.next-step ul { margin-top: 2px; padding-left: 1.1em; list-style: disc; }
+.next-step li + li { margin-top: 4px; }
 .next-step strong { font-size: 13.5px; }
 
 .facts { display: grid; gap: 12px; }

@@ -94,6 +94,21 @@ def _req(**kw):
 
 # ── Phase 1.1: timestamp parsing ──────────────────────────────────────────────
 
+def test_needs_action_tolerates_model_wording():
+    no_action = [
+        "No action required", "No action required.", "No required action. Registration is optional.",
+        "No action required because the scholarship is for R.O.C. students.",
+        "Optional: register at https://forms.example.com if interested.", "None", "",
+    ]
+    for text in no_action:
+        assert not digest_mod._needs_action({"required_actions_en": text}), text
+    assert digest_mod._needs_action({"required_actions_en": "Submit the form by 2026-12-14."})
+    assert digest_mod._needs_action({"required_actions_en": "- Optional: attend the talk\n- Submit the form"})
+    # The English copy decides; a reading-language "nothing to do" in Vietnamese does not hide it.
+    assert not digest_mod._needs_action({"required_actions": "Không cần làm gì", "required_actions_en": "No action required"})
+    assert digest_mod._needs_action({"required_actions": "Nộp đơn", "required_actions_en": ""})
+
+
 def test_parse_received_microseconds_and_tz():
     dt = _parse_received("2026-06-26 18:33:43.674000+00:00")
     assert dt is not None and dt.tzinfo is not None

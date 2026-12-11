@@ -278,7 +278,12 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
         {!isEmptyValue(nextStep) && (
           <aside className="callout callout-info next-step" aria-label="Suggested next step">
             <Lightbulb size={17} aria-hidden="true" />
-            <div><strong>Suggested next step</strong><p><Linked text={nextStep} /></p></div>
+            <div>
+              <strong>Suggested next step</strong>
+              {splitItems(nextStep).length > 1
+                ? <ul>{splitItems(nextStep).map((step, i) => <li key={i}><Linked text={step} /></li>)}</ul>
+                : <p><Linked text={nextStep} /></p>}
+            </div>
           </aside>
         )}
 

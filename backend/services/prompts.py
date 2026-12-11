@@ -97,7 +97,7 @@ Suggested next step (English):
 Rules:
 - Do not invent missing information.
 - If there is no deadline, write "Not specified".
-- If there is no required action, write exactly "No action required" in English, in every field and whatever the reading language (the app matches this text).
+- If there is no required action, write exactly "No action required" in English and nothing else, in every field and whatever the reading language (the app matches this text). Optional activities (registration is optional, open to those interested) are not required actions: mention them in "Suggested next step" instead.
 - Preserve names, dates, times, URLs, document numbers, course codes, and form names exactly.
 - READING LANGUAGE: write "One-sentence summary", "Detailed summary", "Required actions" and "Suggested next step" in {{summary_language}}.
 - Do not transliterate names into {{summary_language}} unless the source already gives that form of the name.

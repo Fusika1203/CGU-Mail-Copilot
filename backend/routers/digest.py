@@ -90,11 +90,16 @@ NO_ACTION = {
     "không cần hành động", "không yêu cầu hành động",
     "ไม่ต้องดำเนินการ", "ไม่ต้องดำเนินการใดๆ", "ไม่จำเป็นต้องดำเนินการ",
 }
+# The model also writes "nothing to do" as a sentence ("No required action. Registration is
+# optional.", "Optional: register ..."). Mirror of NO_ACTION_START in frontend/src/lib/notice.ts.
+NO_ACTION_START = re.compile(r"^(no (required )?actions?\b|none\b|n/a\b|not specified\b|optional\b)", re.IGNORECASE)
 
 
 def _needs_action(e: dict) -> bool:
-    v = (e.get("required_actions") or "").strip().lower().rstrip(".。!！").strip()
-    return bool(v) and v not in NO_ACTION
+    """Mirror of requiresAction in frontend/src/lib/notice.ts: reads the English copy first."""
+    v = (e.get("required_actions_en") or e.get("required_actions") or "").strip()
+    n = v.lower().rstrip(".。!！").strip()
+    return bool(n) and n not in NO_ACTION and not NO_ACTION_START.match(v)
 
 
 def _due_in_window(e: dict, days: int | None, now: datetime) -> bool:

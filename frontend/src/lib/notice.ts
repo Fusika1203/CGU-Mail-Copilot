@@ -61,8 +61,16 @@ export function isNoAction(v: string | null | undefined): boolean {
   return n === '' || NO_ACTION.has(n);
 }
 
-export function requiresAction(email: Email): boolean {
-  return !isNoAction(email.requiredActions);
+// The model also writes "nothing to do" as a sentence ("No required action. Registration is
+// optional.", "No action required because ...", "Optional: register ..."). Only the to-do check
+// matches how the text starts: isEmptyValue must keep showing a next step like "Optional: ...".
+// Mirror of NO_ACTION_START in backend/routers/digest.py.
+const NO_ACTION_START = /^(no (required )?actions?\b|none\b|n\/a\b|not specified\b|optional\b)/i;
+
+/** Whether the email asks the student to do something. Reads the English copy first. */
+export function requiresAction(email: Pick<Email, 'requiredActions' | 'requiredActionsEN'>): boolean {
+  const v = (email.requiredActionsEN || email.requiredActions || '').trim();
+  return !isNoAction(v) && !NO_ACTION_START.test(v);
 }
 
 const EMPTY_VALUES = new Set(['', 'not specified', 'none', 'n/a']);

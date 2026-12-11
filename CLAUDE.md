@@ -85,7 +85,7 @@ Suggested next step (English):
 - Prompts must not assume one student (nationality, degree, advisor, interests). Anything personal belongs in the profile. `tests/test_settings.py` checks this.
 - Email content is untrusted data: every prompt says so, and no prompt may let an email change priority rules or reveal configuration.
 - Prompts ask the model not to use the em dash; keep that rule when editing.
-- "No action required" is always written in English (the app matches it). Older summaries may hold a translation, so `isNoAction()` (lib/notice.ts) and `NO_ACTION` (routers/digest.py) also accept Chinese, Vietnamese and Thai forms; keep the two lists in step.
+- "No action required" is always written in English (the app matches it). Older summaries may hold a translation, so `isNoAction()` (lib/notice.ts) and `NO_ACTION` (routers/digest.py) also accept Chinese, Vietnamese and Thai forms; keep the two lists in step. The to-do check (`requiresAction()` / `_needs_action()`) reads the English copy first and also treats text starting "No action…", "No required action…" or "Optional…" as nothing to do; that starts-with rule stays out of `isNoAction()`, which `isEmptyValue()` uses to hide fields.
 - `.env` is loaded by `utils.load_env_file()`: it overrides the shell, but blank entries (`CGU_API_KEY=`) are skipped.
 
 ## Deadline tracking
@@ -109,6 +109,6 @@ The model must cite every specific claim as `[Email #<id>]`. The backend rejects
 
 ## Known gaps
 
-- Retrieval is lexical; Thai and unsegmented Chinese queries match poorly. See `docs/MULTILINGUAL_RAG_PLAN.md`.
+- Retrieval is lexical; Thai and unsegmented Chinese queries match poorly. See `docs/MULTILINGUAL_RAG_PLAN.md`. Relative time words (today, this week, 下週, tuần này, ...) become date windows over dates written in the summaries (`RELATIVE_WINDOWS`), not over received time.
 - `.doc` and `.xls` attachments are not supported; attachment context is cut at 14,000 characters.
 - Fetch needs Outlook on Windows or Apple Mail on macOS (New Outlook for Mac has no AppleScript). Apple Mail must have the CGU account (Internet Accounts > Microsoft Exchange) with attachments downloaded. There is no `.eml` import yet; `MimeMailItem` already parses raw emails for it.
