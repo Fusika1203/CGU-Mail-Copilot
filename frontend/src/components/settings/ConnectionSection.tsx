@@ -40,9 +40,9 @@ export default function ConnectionSection({ status, onRefresh, refreshing }: {
       <Row label="Settings file" ok={null}
         value={<code className="settings-code">{status.settings_file}</code>}
         hint={status.settings_file_exists ? 'Saved on this computer. Git ignores it, so each teammate keeps their own.' : 'Not saved yet: the app is using the defaults.'} />
-      <Row label="Outlook fetch" ok={status.outlook_available}
-        value={status.outlook_available ? 'Available' : 'Not available on this machine'}
-        hint={status.outlook_available ? undefined : 'Fetching real mail needs Windows with Outlook and pywin32. Use the demo data or the prompt test instead.'} />
+      <Row label="Mail fetch" ok={status.mail_source !== null}
+        value={status.mail_source ? `Available via ${status.mail_source}` : 'Not available on this machine'}
+        hint={status.mail_source === 'Apple Mail' ? 'Reads the Inbox of the Apple Mail account with a cgu.edu.tw address.' : status.mail_source ? undefined : 'Fetching real mail needs Outlook with pywin32 on Windows, or Apple Mail on a Mac. Use the demo data or the prompt test instead.'} />
     </Card>
   );
 }

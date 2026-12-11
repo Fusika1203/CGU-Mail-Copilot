@@ -40,7 +40,8 @@ export interface SettingsStatus {
   email_count: number;
   settings_file: string;
   settings_file_exists: boolean;
-  outlook_available: boolean;
+  /** Where Fetch reads mail on this machine; null when fetching cannot work here. */
+  mail_source: 'Outlook' | 'Apple Mail' | null;
 }
 
 export interface PromptMeta {

@@ -347,7 +347,7 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
                 <Trash2 size={17} aria-hidden="true" />
                 <div style={{ flex: 1 }}>
                   <strong>Delete email #{email.id} from saved emails?</strong>
-                  <p style={{ marginTop: 2 }}>Fetching it again from Outlook brings it back.</p>
+                  <p style={{ marginTop: 2 }}>Fetching it again brings it back.</p>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn-sm btn-danger-solid" disabled={deleting}
                       onClick={async () => { setDeleting(true); const ok = await onDelete(); setDeleting(false); if (!ok) setSaveError('Could not delete. Check that the backend is running.'); setConfirmDelete(false); }}>

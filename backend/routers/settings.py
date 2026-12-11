@@ -69,7 +69,12 @@ def _status() -> dict:
         "email_count": _email_count(),
         "settings_file": _display_path(SETTINGS_PATH),
         "settings_file_exists": SETTINGS_PATH.exists(),
-        "outlook_available": sys.platform == "win32" and importlib.util.find_spec("win32com") is not None,
+        # Where Fetch reads mail on this machine; None means fetching cannot work here.
+        "mail_source": (
+            "Outlook" if sys.platform == "win32" and importlib.util.find_spec("win32com") is not None
+            else "Apple Mail" if sys.platform == "darwin"
+            else None
+        ),
     }
 
 

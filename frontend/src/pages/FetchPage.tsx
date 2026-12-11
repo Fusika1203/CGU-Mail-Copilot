@@ -8,15 +8,16 @@ interface FetchPageProps {
   onFetchComplete?: () => void;
   /** Starting values from Settings. */
   defaults: AppSettings['fetch'];
+  /** From /api/settings status: null when no mail app works here, undefined while unknown. */
+  mailSource: 'Outlook' | 'Apple Mail' | null | undefined;
   /** From /api/settings status; null while unknown. */
-  outlookAvailable: boolean | null;
   apiKeyConfigured: boolean | null;
 }
 
 type Log = { type: 'info' | 'success' | 'error'; msg: string; at: string };
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
-export default function FetchPage({ onFetchComplete, defaults, outlookAvailable, apiKeyConfigured }: FetchPageProps) {
+export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKeyConfigured }: FetchPageProps) {
   const [scanLimit, setScanLimit] = useDefaultState(defaults.scan_limit);
   const [maxSummarize, setMaxSummarize] = useDefaultState(defaults.max_to_process);
   const [cguOnly, setCguOnly] = useDefaultState(defaults.cgu_only);
@@ -84,8 +85,8 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
     }
   };
 
-  // Without Outlook or a key, a fetch can only fail: lock the form and say what still works.
-  const blocked = outlookAvailable === false || apiKeyConfigured === false;
+  // Without a mail app or a key, a fetch can only fail: lock the form and say what still works.
+  const blocked = mailSource === null || apiKeyConfigured === false;
   const clamp = (v: string, lo: number, hi: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : lo; };
 
   return (
@@ -93,7 +94,7 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
       <div className="page-head">
         <div>
           <h1 className="page-title">Fetch mail</h1>
-          <p className="page-lede">Reads your newest messages from Outlook, skips anything already saved (forwards included), and turns each new one into an action card in your inbox.</p>
+          <p className="page-lede">Reads your newest messages from {mailSource ?? 'your mail app'}, skips anything already saved (forwards included), and turns each new one into an action card in your inbox.</p>
         </div>
       </div>
 
@@ -101,11 +102,12 @@ export default function FetchPage({ onFetchComplete, defaults, outlookAvailable,
         <section className="surface surface-pad fetch-form" aria-label="Fetch settings">
           <h2 className="surface-title">Before you start</h2>
           <ul className="readiness">
-            <li className={outlookAvailable ? 'is-ok' : ''}>
-              {outlookAvailable ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
+            <li className={mailSource ? 'is-ok' : ''}>
+              {mailSource ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
               <span>
-                <strong>{outlookAvailable === false ? 'Outlook not found on this computer' : outlookAvailable ? 'Outlook is open and signed in' : 'Outlook desktop must be open and signed in'}</strong>
-                {outlookAvailable === false && <small>Not detected on this computer. Fetching needs Windows with Outlook; the inbox still works from saved emails.</small>}
+                <strong>{mailSource === null ? 'No supported mail app on this computer' : mailSource === 'Apple Mail' ? 'Apple Mail signed in to your CGU account' : mailSource ? 'Outlook is open and signed in' : 'Mail app must be open and signed in'}</strong>
+                {mailSource === null && <small>Fetching needs Outlook on Windows or Apple Mail on a Mac; the inbox still works from saved emails.</small>}
+                {mailSource === 'Apple Mail' && <small>Reads the Inbox of the Apple Mail account with a cgu.edu.tw address. Add it in System Settings &gt; Internet Accounts &gt; Microsoft Exchange.</small>}
               </span>
             </li>
             <li className={apiKeyConfigured ? 'is-ok' : apiKeyConfigured === false ? 'is-bad' : ''}>
