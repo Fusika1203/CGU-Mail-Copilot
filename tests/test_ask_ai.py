@@ -147,6 +147,17 @@ def test_relative_time_phrases_become_date_windows():
     assert [c.email["id"] for c in retrieve_emails(CORPUS, "anything tomorrow?", 5, today=date(2026, 7, 18))] == [158]
     assert retrieve_emails(CORPUS, "anything due today?", 5, today=date(2026, 7, 25)) == []
 
+    # "next week" is the next Monday to Sunday, not today+7..14.
+    def next_week(today):
+        days = build_query_features("events next week", today).dates.full_dates
+        return min(days), max(days), len(days)
+    assert next_week(date(2026, 12, 11)) == ("2026-12-14", "2026-12-20", 7)  # Friday
+    assert next_week(date(2026, 12, 14)) == ("2026-12-21", "2026-12-27", 7)  # Monday
+    assert next_week(date(2026, 12, 13)) == ("2026-12-14", "2026-12-20", 7)  # Sunday
+    # Friday 07-10: next week 07-13..07-19 holds both dates of 158; Monday 07-13: 07-20..26 holds none.
+    assert [c.email["id"] for c in retrieve_emails(CORPUS, "anything next week?", 5, today=date(2026, 7, 10))] == [158]
+    assert retrieve_emails(CORPUS, "anything next week?", 5, today=date(2026, 7, 13)) == []
+
     features = build_query_features("deadlines this month", july_15)
     assert "month" not in features.original_terms and features.time_window
     assert "2026-07-31" in features.dates.full_dates and "2026-08-01" not in features.dates.full_dates
@@ -170,6 +181,30 @@ def test_multilingual_phrase_expansion_retrieves_same_email():
     assert all(retrieve_emails(CORPUS, query, 3)[0].email["id"] == 158 for query in queries)
 
 
+def test_thai_questions_match_through_concept_phrases():
+    # Thai marks must survive normalization, or Thai words fall apart.
+    assert normalize_text("หอพัก สัปดาห์หน้า") == "หอพัก สัปดาห์หน้า"
+    # Unspaced Thai: the concept phrase sits inside a longer run and still matches English fields.
+    assert {c.email["id"] for c in retrieve_emails(CORPUS, "ตอนนี้มีทุนการศึกษาอะไรที่สมัครได้บ้าง", 5)} == {1, 2}
+    july_10 = date(2026, 7, 10)  # next week = 07-17..07-24: key submission and operation of 158
+    assert [c.email["id"] for c in retrieve_emails(CORPUS, "สัปดาห์หน้ามีอะไรต้องทำ", 5, today=july_10)] == [158]
+
+
+def test_vietnamese_question_finds_email_summarized_in_another_language():
+    dorm = _email(300, subject="【住宿組公告】期末退宿")
+    dorm.update({
+        "email_type": "admin",
+        "subject_en": "Dormitory Move-Out Notice",
+        "one_sentence_summary": "宿舍住宿生須於期末前退宿。",
+        "short_english_summary": "Dormitory residents must move out before the term ends.",
+        "deadline": "2027-01-09",
+        "required_actions": "辦理退宿。",
+        "required_actions_en": "Move out and return the key.",
+    })
+    ids = [c.email["id"] for c in retrieve_emails([dorm, *CORPUS], "Hạn chót dọn ra khỏi ký túc xá là khi nào?", 5)]
+    assert ids == [300], ids
+
+
 def test_date_extraction_en_vi_zh_roc_iso():
     samples = {
         "2026-07-19": "2026-07-19",
@@ -183,6 +218,8 @@ def test_date_extraction_en_vi_zh_roc_iso():
         assert expected in signals.full_dates, (text, signals)
         assert "07-19" in signals.month_days
     assert "07-19" in extract_date_signals("7月19日").month_days
+    # The "26-07" inside "2026-07-19" is not 26 July.
+    assert extract_date_signals("2026-07-19").month_days == {"07-19"}
 
 
 def test_incident_golden_queries_rank_email_158_first():
