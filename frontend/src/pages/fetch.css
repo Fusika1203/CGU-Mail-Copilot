@@ -17,9 +17,18 @@
 .fetch-progress-line { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--accent); }
 .fetch-bar { position: relative; height: 4px; margin-top: 10px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
 .fetch-bar i { position: absolute; top: 0; bottom: 0; background: var(--accent); border-radius: 2px; animation: indeterminate 1.3s ease-in-out infinite; }
+.fetch-current { margin-top: 8px; font-size: 14px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fetch-go { margin-top: 22px; min-height: 40px; }
 
 .fetch-errors { margin-top: 12px; padding-left: 20px; font-size: 13.5px; color: var(--danger); overflow-wrap: anywhere; }
+
+.fetch-log { margin-top: 12px; }
+/* column-reverse keeps the newest line in view, unless the reader scrolls up. */
+.fetch-log-body { display: flex; flex-direction: column-reverse; max-height: 280px; overflow-y: auto; margin-top: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface-2); font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.fetch-log-body p { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+.fetch-log-body time { color: var(--ink-3); }
+.fetch-log-body .log-success { color: var(--ok-text); }
+.fetch-log-body .log-error { color: var(--danger); }
 
 @media (max-width: 560px) {
   .fetch-fields { grid-template-columns: minmax(0, 1fr); }

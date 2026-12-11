@@ -78,7 +78,7 @@ Their student-facing fields are in Vietnamese, to show a reading language other 
 Schools often change a deadline by sending a new email, and a body and its attachment sometimes disagree. The app handles both:
 
 - **Inside one email**: the summary prompt asks for `Deadline sources` (each date with where it appears: email body or attachment name) and `Deadline conflict` (`None`, or one sentence naming both dates and sources). The card shows a warning and suggests confirming with the office.
-- **Across emails**: `backend/services/deadline_tracking.py` links a later notice to an earlier one when they share an Outlook conversation, or when the later subject reads like a correction (更正, 延長, extended, updated…), the subjects match after removing dates and semester boilerplate, and the email type is the same. If the dates differ, the old card shows the new date with a "Date changed" badge, and Ask AI and Digest are told to use the newer date and cite both emails. No LLM call, so it costs no quota.
+- **Across emails**: `backend/services/deadline_tracking.py` links a later notice to an earlier one when it says a date changed (更正, 延長, extended, postponed…), comes from the same sender or a CGU address, and shares the Outlook conversation or a near-identical subject. It must also name a new date and arrive no later than a week after the old deadline, so reminders and recurring notices are left alone. The old card then shows the new date with a "Date changed" badge, and Ask AI and Digest are told to use the newer date and cite both emails. No LLM call, so it costs no quota.
 
 ## Data and secrets
 

@@ -50,6 +50,12 @@ const ABOUT: Record<PromptKey, { title: string; description: string; base: strin
   },
 };
 
+/** "{{student_profile}}" -> "Student profile": the raw token appears only inside the prompt text. */
+const variableLabel = (token: string) => {
+  const words = token.replace(/[{}]/g, '').replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 interface TestResult {
   summary: string;
   fields: Record<string, string>;
@@ -190,10 +196,10 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
         )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Insert variable:</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Insert:</span>
           {meta.variables.map(v => (
             <button key={v.name} type="button" className="settings-var" title={v.description} onClick={() => insertAtCursor(v.name)}>
-              {v.name}
+              {variableLabel(v.name)}
             </button>
           ))}
           <span style={{ flex: 1 }} />
@@ -215,7 +221,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {missingProfile && (
               <span style={{ fontSize: 12, color: C.warn, display: 'flex', gap: 6, alignItems: 'center' }}>
-                <TriangleAlert size={13} aria-hidden="true" /> This prompt does not use {'{{student_profile}}'}, so the model will not see your profile.
+                <TriangleAlert size={13} aria-hidden="true" /> This prompt does not include your student profile, so the AI will not see it. Use the Student profile button above to add it.
               </span>
             )}
             {unknownVars.length > 0 && (
@@ -234,8 +240,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
           <details className="settings-details">
             <summary><Lock size={13} aria-hidden="true" /> Locked parts the app adds after your text</summary>
             <p style={{ fontSize: 12, color: C.muted, margin: '8px 0', lineHeight: 1.55 }}>
-              The inbox reads each line of the output format below, so it cannot be edited here. To change it, edit
-              <code className="settings-code">backend/services/prompts.py</code> together with the parser in <code className="settings-code">backend/deps.py</code>.
+              The inbox reads each line of the output format below, so it cannot be edited here.
             </p>
             <pre className="settings-pre">{meta.locked_safety_rule}{'\n\n'}{meta.locked_output_contract}</pre>
           </details>
@@ -246,7 +251,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
             {previewLoading ? <Loader2 size={14} className="settings-spin" aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
             Preview full prompt
           </Button>
-          <span style={{ fontSize: 12, color: C.faint }}>Shows exactly what is sent, with variables filled. No quota used.</span>
+          <span style={{ fontSize: 12, color: C.faint }}>Shows exactly what is sent, with your profile, date and languages filled in. No quota used.</span>
         </div>
         {previewError && <p role="alert" style={{ fontSize: 12, color: C.danger, marginTop: 8 }}>{previewError}</p>}
         {preview && preview.key === tab && (

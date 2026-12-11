@@ -23,6 +23,7 @@ python tests/test_settings.py; python tests/test_digest.py; python tests/test_as
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_notice.mjs   # dueOf() unit check, no app needed
+node frontend/test_digest_selection.mjs   # digest preview mirror, no app needed
 node frontend/test_ui.mjs   # Puppeteer + local Chrome against a running app; /api/chat is mocked
 ```
 
@@ -39,7 +40,7 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `backend/deps.py` | `DB_PATH`, `get_llm_client()`, `db_connection(path)`, summary field parser |
 | `backend/services/prompts.py` | Prompt templates: editable sample prompt, locked safety rule and output format, variable filling |
 | `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
-| `backend/services/deadline_tracking.py` | Cross-email deadline changes: links a correction to the notice it updates (conversation, or correction keyword + subject bigram match + same type); notes for Ask AI and Digest context |
+| `backend/services/deadline_tracking.py` | Cross-email deadline changes: links a correction to the notice it updates; notes for Ask AI and Digest context. See Deadline tracking below |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
 | `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE, plus the auto-fetch loop started in `main.py`'s lifespan; one fetch at a time via `_FETCH_LOCK`), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
@@ -92,7 +93,8 @@ Suggested next step (English):
 ## Deadline tracking
 
 - In-email conflicts come from the model (`Deadline sources`, `Deadline conflict`); summaries saved before these fields existed simply lack them.
-- Cross-email changes are computed on every read by `annotate_deadline_updates()` (no DB column, no LLM): `superseded_by`, `latest_deadline`, `updates_ids`. The emails router, Ask AI and Digest all call it. Ask AI and Digest also pull in the newer email when only the outdated one was selected, so its citation is valid.
+- Cross-email changes are computed on every read by `annotate_deadline_updates()` (no DB column, no LLM): `superseded_by`, `latest_deadline`, `updates_ids`. The emails router, Ask AI and Digest all call it. Ask AI and Digest also pull in the newer email when only the outdated one was selected, so its citation is valid. `deadline_update_note()` names only emails in the same request, because the citation check rejects any other ID.
+- A wrong link hides a real deadline, so a link needs all of: the later email says a date moved; it comes from the same sender or a CGU address (Outlook shows campus senders as `/O=EXCHANGELABS/...`); same conversation or near-identical subject; it arrives at most `CORRECTION_GRACE_DAYS` after the old deadline; it names a new date. Words that are often the topic itself (調整, 更新, "update") count only as a label such as `【更新】`. Before loosening a rule, count the links on a large real inbox: an earlier version linked 66 of 694 emails and nearly all were wrong.
 - A later email with the same dates (a reminder) is not a change. The frontend's `currentDeadline()` (lib/notice.ts) makes due badges and lanes use the newer date.
 
 ## Citation contract (Ask AI and Digest)

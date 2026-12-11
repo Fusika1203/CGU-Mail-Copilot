@@ -1,6 +1,6 @@
 // UI smoke test against the running app (Vite on :5173, FastAPI on :8001).
-// Assertions adapt to whatever is in the database. /api/chat and /api/digest are
-// intercepted with fixtures, and Fetch is never started, so the script spends no
+// Assertions adapt to whatever is in the database. /api/chat, /api/digest
+// and /api/fetch are intercepted with fixtures, so the script spends no
 // CGU AIR quota and never changes Outlook or SQLite (Mark as done lives in
 // localStorage and is undone at the end).
 //
@@ -56,7 +56,7 @@ async function clickButton(label, scope = 'body') {
 }
 const tab = label => clickButton(label, '.nav');
 
-// ─── Fixtures for /api/chat and /api/digest ────────────────────────────────────
+// ─── Fixtures for /api/chat, /api/digest, /api/fetch ────────────────────────────────────
 const chatRequests = [];
 let chatMode = 'match';
 let firstId = null;
@@ -80,7 +80,11 @@ page.on('request', async request => {
       digest: `# Digest\n\n## Act now\n- Something to do [Email #${firstId}]`, email_count: 1, email_ids_used: firstId ? [firstId] : [],
     }) });
   }
-  if (url.includes('/api/fetch')) return request.abort(); // never touch Outlook
+  if (url.includes('/api/fetch')) { // never touch Outlook: one saved and one failed email
+    if (request.method() !== 'POST') return request.abort();
+    const events = [['log', 'Scanning test inbox'], ['success', 'Saved: Test notice'], ['error', 'Failed on test file'], ['done', 'Complete.']];
+    return request.respond({ status: 200, contentType: 'text/event-stream', body: events.map(([type, message]) => `data: ${JSON.stringify({ type, message, progress: null })}\n\n`).join('') });
+  }
   return request.continue();
 });
 
@@ -116,7 +120,7 @@ if (apiEmails.length === 0) {
   const rows = await page.$$eval('.row', r => r.length);
   check(rows === apiEmails.length, 'All view lists every email', `${rows} rows / ${apiEmails.length}`);
   const viewCounts = await page.$$eval('.view-tab .view-count', els => els.map(e => Number(e.textContent)));
-  check(viewCounts.slice(0, 3).reduce((a, b) => a + b, 0) + viewCounts[3] === apiEmails.length, 'View counts add up', JSON.stringify(viewCounts));
+  check(viewCounts[0] === apiEmails.length && viewCounts.slice(1).reduce((a, b) => a + b, 0) === apiEmails.length, 'View counts add up', JSON.stringify(viewCounts));
   check(await page.$$eval('.row', r => r.every(x => x.querySelector('[aria-label$="priority"], .sr-only')?.textContent || x.innerText)), 'Rows carry priority text for screen readers');
 
   const word = (apiEmails[0].subject_en || apiEmails[0].subject || '').split(/\s+/).find(w => w.length > 4) || 'a';
@@ -147,7 +151,7 @@ if (firstId != null) {
   check(card.length > 0, 'Email opens in the reading pane');
   check(card.includes('What you need to do'), 'Required actions shown');
   check(/Deadline|No deadline/.test(card), 'Deadline panel shown');
-  check(card.includes('Fix classification or delete'), 'Reclassify and delete folded at the bottom');
+  check(card.includes('Fix classification, summarize again or delete'), 'Reclassify and delete folded at the bottom');
   check(!card.includes('Delete from saved emails'), 'Delete hidden until opened');
   await page.click('.reader .manage > summary');
   await sleep(150);
@@ -230,7 +234,7 @@ check(t5.includes('The answer did not come through'), 'Error state shown');
 check(!t5.includes('Reading your emails…'), 'Loading stops after an error');
 
 await clickButton('Start a new conversation');
-check((await text()).includes('remember the last 3 turns'), 'New conversation clears memory');
+check((await text()).includes('remember the last 10 turns'), 'New conversation clears memory');
 
 chatMode = 'match';
 await page.type('#ask-ai-question', 'When is the activity?');
@@ -263,14 +267,25 @@ console.log('\n[7] FETCH');
 await tab('Fetch mail');
 const t7 = await text();
 check(t7.includes('Fetch mail') && t7.includes('Before you start'), 'Fetch page loaded');
-check(!t7.includes('Live log'), 'No live log panel');
+check(!t7.includes('Show details'), 'No fetch details before a fetch');
 check(await page.$eval('.fetch-go', b => b.disabled), 'Fetch disabled before quota confirmation');
 await page.evaluate(() => Array.from(document.querySelectorAll('.fetch-form input[type=checkbox]')).at(-1)?.click());
 await sleep(200);
 if ((await text()).includes('Fetching is off on this computer')) {
   check(await page.$eval('.fetch-go', b => b.disabled), 'Fetch stays disabled without Outlook or key');
   check(await page.$eval('.fetch-fieldset', f => f.disabled), 'Fetch fields locked without Outlook or key');
-} else check(!(await page.$eval('.fetch-go', b => b.disabled)), 'Fetch enabled after confirmation (not clicked)');
+} else {
+  check(!(await page.$eval('.fetch-go', b => b.disabled)), 'Fetch enabled after confirmation');
+  await page.click('.fetch-go');
+  await sleep(500);
+  const done = await text();
+  check(done.includes('1 new email added') && done.includes('Failed on test file'), 'Fetch result and error shown');
+  check(!done.includes('Scanning test inbox'), 'Fetch details closed by default');
+  await clickButton('Show details', '.fetch-log');
+  check((await text()).includes('Scanning test inbox'), 'Show details opens the fetch log');
+  await clickButton('Hide details', '.fetch-log');
+  check(!(await text()).includes('Scanning test inbox'), 'Hide details closes it');
+}
 
 // ─── 8. Settings ───────────────────────────────────────────────────────────────
 console.log('\n[8] SETTINGS');

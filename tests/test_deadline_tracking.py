@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 from backend.deps import extract_field
 from backend.routers import chat as chat_mod
 from backend.routers import digest as digest_mod
-from backend.schemas import ChatRequest
+from backend.schemas import ChatRequest, DigestRequest
 from backend.services.deadline_tracking import (
     annotate_deadline_updates,
     deadline_dates,
@@ -41,7 +41,7 @@ SAME_TERM_OTHER_TOPIC = "【教務處公告】115學年度第2學期初選選課
 
 
 def _email(email_id, subject, deadline, received, *, email_type="scholarship",
-           sender="announce@demo.cgu.edu.tw", subject_en="", conversation_id="", conflict=""):
+           sender="announce@demo.cgu.edu.tw", subject_en="", conversation_id="", conflict="", summary_en=""):
     return {
         "id": email_id,
         "subject": subject,
@@ -54,6 +54,7 @@ def _email(email_id, subject, deadline, received, *, email_type="scholarship",
         "sender_email": sender,
         "conversation_id": conversation_id,
         "deadline_conflict": conflict,
+        "short_english_summary": summary_en,
         "summary": f"Priority: High\nEmail type: {email_type}\nDeadline or important date: {deadline}\n",
     }
 
@@ -84,11 +85,38 @@ def test_correction_keywords_zh_and_en():
     assert not is_correction_notice("Updatesoftware newsletter")
 
 
+def test_topic_words_count_only_as_labels():
+    # Adjusting or updating something is often the subject itself, not a correction.
+    for subject in [
+        "【總務處公告】本校中秋節餐廳營業時間調整事宜，請查照。", "【總務處餐廳及商店營業時間異動公告】",
+        "【資訊中心公告】進行校園網路防火牆軟體更新作業", "校園網路更新作業時間：晚上",
+        "【教務處公告】修正「學生選課辦法」條文", "Shuttle bus schedule changes", "DemoHack 2026 update",
+    ]:
+        assert not is_correction_notice(subject), subject
+    for subject in [
+        "【緊急更新】宿舍停水時間", "宿舍停水說明(更新)", "【改期通知】線上說明會", "報名延後至12月18日",
+        "Re: Updated: lab safety training", "[Important update] Lab safety training", "說明會日期異動",
+    ]:
+        assert is_correction_notice(subject), subject
+
+
 def test_subject_similarity_ignores_dates_tags_and_semester():
     assert subject_similarity(ORIGINAL_SUBJECT, CORRECTION_SUBJECT) >= 0.9
     # Same semester boilerplate alone must not make two notices look alike.
     assert subject_similarity(SAME_TERM_OTHER_TOPIC, CORRECTION_SUBJECT) < 0.6
     assert subject_similarity("", CORRECTION_SUBJECT) == 0.0
+
+
+def test_subject_similarity_keeps_lookalike_notices_apart():
+    # One different word: the master's and the PhD briefing are two events.
+    assert subject_similarity("碩士班線上招生說明會", "博士班線上招生說明會") < 0.9
+    # Unrelated English titles share letters and generic words, not topics.
+    assert subject_similarity("Language Center English Test Registration", "DemoHack 2026 registration update") < 0.5
+    assert subject_similarity("Scholarship application", "Scholarship application") == 0.0  # too generic
+    # Issue and session numbers tell a series apart; a changed time or date range does not.
+    assert subject_similarity("Demo Quantum Computing Newsletter Vol. 74", "Demo Quantum Computing Newsletter Vol. 75") == 0.0
+    assert subject_similarity("實驗室安全教育訓練 第1場次 下午5時", "實驗室安全教育訓練 第1場次 中午12時") >= 0.9
+    assert subject_similarity("實驗室安全教育訓練12月15-20日", "實驗室安全教育訓練12月22-25日") >= 0.9
 
 
 # ── Linking rules ─────────────────────────────────────────────────────────────
@@ -108,11 +136,39 @@ def test_unrelated_notice_from_same_sender_is_not_linked():
     assert all(e["superseded_by"] is None for e in emails)
 
 
-def test_different_email_type_is_not_linked():
+def test_email_type_may_differ():
+    # The type is the model's guess; the same notice can be "admin" once and "scholarship" later.
     original = _original()
     original["email_type"] = "admin"
     emails = annotate_deadline_updates([original, _correction()])
-    assert emails[0]["superseded_by"] is None
+    assert emails[0]["superseded_by"] == 11
+
+
+def test_outside_sender_cannot_correct_a_school_deadline():
+    for sender in ["someone@example.com", "office@cgu.edu.tw.example.com", "office@fakecgu.edu.tw",
+                   "/o=exchangelabs/x@example.com", ""]:
+        fake = _correction()
+        fake["sender_email"] = sender
+        assert not updates_earlier(fake, _original()), sender
+    for sender in ["office@cgu.edu.tw", "oia@mail.cgu.edu.tw", "/O=EXCHANGELABS/OU=GROUP/CN=RECIPIENTS/CN=DEMO"]:
+        real = _correction()
+        real["sender_email"] = sender
+        assert updates_earlier(real, _original()), sender
+    # An outside organizer may correct its own notice.
+    original, correction = _original(), _correction()
+    original["sender_email"] = correction["sender_email"] = "events@example.com"
+    assert updates_earlier(correction, original)
+
+
+def test_recurring_notice_is_not_a_correction_of_the_last_one():
+    subject = "【資訊中心公告】【延期】校園網路防火牆軟體維護作業"
+    june = _email(1, subject, "2026-06-13", "2026-06-04 08:00:00+00:00", email_type="admin")
+    november = _email(2, subject, "2026-11-07", "2026-10-30 08:00:00+00:00", email_type="admin")
+    assert not updates_earlier(november, june)
+    # An extension announced a day after the old deadline still counts.
+    late = _correction()
+    late["received_time"] = "2026-12-16 08:00:00+00:00"
+    assert updates_earlier(late, _original())
 
 
 def test_older_correction_does_not_supersede_newer_notice():
@@ -128,12 +184,25 @@ def test_reminder_with_same_date_is_not_a_change():
     assert emails[1]["updates_ids"] == []
 
 
-def test_same_conversation_links_without_keywords():
+def test_reminder_with_only_some_of_the_dates_is_not_a_change():
     original = _original()
-    reply = _email(7, "Re: scholarship", "2026-12-20", "2026-11-28 08:00:00+00:00", conversation_id="CONV-A")
-    original["conversation_id"] = "CONV-A"
-    emails = annotate_deadline_updates([original, reply])
-    assert emails[0]["superseded_by"] == 7
+    original["deadline"] = "- 2026-12-15 application\n- 2026-12-28 interview"
+    reminder = _email(5, "【更正】" + ORIGINAL_SUBJECT, "2026-12-15", "2026-12-01 08:00:00+00:00")
+    emails = annotate_deadline_updates([original, reminder])
+    assert emails[0]["superseded_by"] is None
+
+
+def test_reply_links_only_when_it_says_the_date_changed():
+    def thread(summary_en, deadline):
+        original = _original()
+        reply = _email(7, "Re: scholarship", deadline, "2026-11-28 08:00:00+00:00", conversation_id="CONV-A",
+                       summary_en=summary_en)
+        original["conversation_id"] = "CONV-A"
+        return annotate_deadline_updates([original, reply])[0]["superseded_by"]
+
+    # A meeting date in a reply is not a new deadline.
+    assert thread("The office suggests meeting on 2026-12-04 to discuss the application.", "2026-12-04") is None
+    assert thread("The application deadline has been extended to 2026-12-20.", "2026-12-20") == 7
 
 
 def test_chain_resolves_to_newest_notice():
@@ -144,6 +213,13 @@ def test_chain_resolves_to_newest_notice():
     assert by_id[1]["superseded_by"] == 12
     assert by_id[11]["superseded_by"] == 12
     assert sorted(by_id[12]["updates_ids"]) == [1, 11]
+
+
+def test_deadline_changed_back_is_current_again():
+    back = _email(12, "【更正】115學年度第2學期外籍學位生獎學金申請截止日為115年12月15日", "2026-12-15",
+                  "2026-12-05 08:00:00+00:00")
+    emails = annotate_deadline_updates([_original(), _correction(), back])
+    assert [e["superseded_by"] for e in emails] == [None, 12, None]
 
 
 def test_emails_without_dates_are_ignored():
@@ -200,7 +276,7 @@ def test_ask_ai_pulls_in_the_correction_email():
                                         matched_fields=("subject",), exact_matches=1)]
     expanded = chat_mod._with_deadline_updates(only_original, by_id)
     assert [int(c.email["id"]) for c in expanded] == [1, 11]
-    context = chat_mod._build_context(expanded, by_id)
+    context = chat_mod._build_context(expanded)
     assert "Deadline tracking: OUTDATED" in context
     assert "This email updates Email #1" in context
 
@@ -270,10 +346,28 @@ def test_ask_ai_endpoint_cites_correction_even_if_only_original_matches():
     assert "OUTDATED" in prompt and "give the newer date" in prompt
 
 
+def test_context_never_names_an_email_that_was_not_sent():
+    # The citation check rejects any ID outside the request, so naming one invites a 502.
+    correction = annotate_deadline_updates([_original(), _correction()])[1]
+    alone = RetrievalCandidate(email=correction, score=9.0, matched_terms=(), matched_fields=(), exact_matches=0)
+    for context in (chat_mod._build_context([alone]), digest_mod._build_context([correction])):
+        assert "changes the deadline of an earlier notice" in context
+        assert "#1 " not in context and "#1:" not in context and "#1]" not in context
+
+
+def test_digest_selection_brings_the_newer_notice_along():
+    # Mirrored by frontend/test_digest_selection.mjs.
+    original, correction = _original(), _correction()
+    correction["priority"] = "Low"
+    newest_first = annotate_deadline_updates([correction, original])
+    request = DigestRequest(digest_range="All", priorities=["High"], max_emails=1)
+    assert [e["id"] for e in digest_mod._select_emails(newest_first, request)] == [1, 11]
+
+
 def test_digest_context_marks_outdated_email():
     emails = annotate_deadline_updates([_original(), _correction()])
     by_id = {e["id"]: e for e in emails}
-    context = digest_mod._build_context([by_id[1]], by_id)
+    context = digest_mod._build_context([by_id[1], by_id[11]])
     assert "Deadline tracking: OUTDATED: Email #11" in context
 
 

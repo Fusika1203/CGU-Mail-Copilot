@@ -3,7 +3,7 @@
 // SAME order as the backend, so this logic is kept pure and separate (and unit-
 // testable) rather than inlined in the component.
 import type { Email, Priority, EmailType } from '../types';
-import { requiresAction } from './notice';
+import { requiresAction } from './notice.ts'; // extension: Node runs this file in test_digest_selection.mjs
 
 // Rolling window length in days per range label (null = no date filter).
 // Must match RANGE_DAYS in backend/routers/digest.py.
@@ -96,12 +96,21 @@ export function matchEmails(emails: Email[], opts: DigestSelectionOptions): Emai
 
 /** The exact ordered, capped list the backend will process: matched emails
  *  sorted High→Medium→Low (stable, so newest-first within a priority is kept
- *  from the newest-first input) then capped at min(maxEmails, DIGEST_CAP). */
+ *  from the newest-first input) then capped at min(maxEmails, DIGEST_CAP). An
+ *  outdated notice then brings its newer notice along, whatever the filters, so
+ *  the digest can state and cite the current date. */
 export function selectForDigest(emails: Email[], opts: DigestSelectionOptions): Email[] {
   const matched = matchEmails(emails, opts);
   const sorted = [...matched].sort(
     (a, b) => (PRIORITY_RANK[a.priority.toLowerCase()] ?? 3) - (PRIORITY_RANK[b.priority.toLowerCase()] ?? 3)
   );
   const limit = Math.min(opts.maxEmails, DIGEST_CAP);
-  return sorted.slice(0, limit);
+  const selected = sorted.slice(0, limit);
+
+  const ids = new Set(selected.map(e => e.id));
+  for (const e of [...selected]) {
+    const newer = e.supersededBy == null || ids.has(e.supersededBy) ? undefined : emails.find(n => n.id === e.supersededBy);
+    if (newer) { selected.push(newer); ids.add(newer.id); }
+  }
+  return selected;
 }

@@ -39,6 +39,7 @@
 }
 .digest-row.is-highlighted { outline-color: var(--accent); }
 .not-cited { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 8px; background: var(--surface-3); color: var(--ink-2); font-size: 11.5px; font-weight: 600; }
+.added-newer { display: inline-block; margin-right: 6px; padding: 0 7px; border: 1px solid var(--warn-line); border-radius: 999px; background: var(--warn-soft); color: var(--warn-text); font-size: 11.5px; font-weight: 600; }
 .digest-row-id { font-size: 13.5px; font-weight: 700; color: var(--accent); }
 .digest-row-main { display: grid; min-width: 0; }
 .digest-row-title { font-size: 15px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -180,12 +180,21 @@ export function laneOf(email: Email, done: boolean, today = new Date()): LaneId 
   return due.days <= startWithin(email) ? 'week' : 'later';
 }
 
-export function sortForLane(a: Email, b: Email, today = new Date()): number {
-  const p = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-  const da = dueOf(a, today)?.days ?? 9999;
-  const db = dueOf(b, today)?.days ?? 9999;
-  if (da !== db && Math.sign(da) === Math.sign(db)) return da - db || p;
-  return p || da - db || b.receivedTime.localeCompare(a.receivedTime);
+/** Latest received first; emails without a received time go last. */
+export function sortByNewest(a: Email, b: Email): number {
+  return b.receivedTime.localeCompare(a.receivedTime) || b.id - a.id;
+}
+
+/** What can still be done first: dates ahead (soonest first), then undated emails, then passed
+ *  dates (most recent first), so a deadline from months ago never sits on top. */
+export function sortByDue(a: Email, b: Email, today = new Date()): number {
+  const da = dueOf(a, today)?.days;
+  const db = dueOf(b, today)?.days;
+  const group = (d: number | undefined) => (d === undefined ? 1 : d >= 0 ? 0 : 2);
+  const g = group(da) - group(db);
+  if (g) return g;
+  const days = da === undefined || db === undefined ? 0 : da >= 0 ? da - db : db - da;
+  return days || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || sortByNewest(a, b);
 }
 
 // ── Text ──────────────────────────────────────────────────────────────────────

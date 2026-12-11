@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CloudDownload, Download, Inbox, ListFilter, Search, Undo2, X } from 'lucide-react';
 import type { Email, EmailType, Filters, Priority } from '../types';
-import { EMAIL_TYPES, PRIORITIES, TYPE_META, dueOf, laneOf, requiresAction, sortForLane, type LaneId } from '../lib/notice';
+import { EMAIL_TYPES, PRIORITIES, TYPE_META, laneOf, requiresAction, sortByDue, sortByNewest, type LaneId } from '../lib/notice';
 import MailList from '../components/inbox/MailList';
 import EmailDetail from '../components/inbox/EmailDetail';
 import '../components/inbox/inbox.css';
@@ -39,6 +39,14 @@ const VIEWS: { id: View; label: string; empty: string }[] = [
   { id: 'later',   label: 'Later',     empty: 'Nothing later or undated.' },
   { id: 'done',    label: 'Done',      empty: 'Emails you mark done appear here.' },
 ];
+
+type Sort = 'newest' | 'due';
+const SORTS: { id: Sort; label: string }[] = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'due',    label: 'Due soonest' },
+];
+// "All" reads like a mailbox; the other views are to-do lists.
+const DEFAULT_SORT: Record<View, Sort> = { all: 'newest', week: 'due', missed: 'due', later: 'due', done: 'due' };
 
 function downloadCSV(emails: Email[]) {
   if (emails.length === 0) return;
@@ -93,15 +101,10 @@ export default function InboxPage({
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const setView = (v: View) => { setPickedView(v); setStickyIds(new Set()); setFocusReader(false); };
-  const shown = (view === 'all'
-    // "All" is still sorted by what is due: dated emails by date, then undated ones newest first.
-    ? [...filtered].sort((a, b) => {
-        const da = dueOf(a)?.iso, db = dueOf(b)?.iso;
-        if (da && db) return da.localeCompare(db);
-        if (da || db) return da ? -1 : 1;
-        return b.receivedTime.localeCompare(a.receivedTime);
-      })
-    : filtered.filter(e => laneOf(e, doneIds.has(e.id)) === view || stickyIds.has(e.id)).sort((a, b) => sortForLane(a, b)));
+  const [sorts, setSorts] = useState(DEFAULT_SORT);
+  const shown = filtered
+    .filter(e => view === 'all' || laneOf(e, doneIds.has(e.id)) === view || stickyIds.has(e.id))
+    .sort((a, b) => (sorts[view] === 'newest' ? sortByNewest(a, b) : sortByDue(a, b)));
 
   // On wide screens the reading pane is never empty: the first email of the view opens by itself
   // (until the student closes it), so the first thing on screen is an action card.
@@ -183,7 +186,7 @@ export default function InboxPage({
           <Inbox size={28} aria-hidden="true" />
           <h1 className="surface-title" style={{ fontSize: 18, marginTop: 10 }}>No saved emails yet</h1>
           <p className="surface-note" style={{ maxWidth: '58ch' }}>
-            Fetch mail from Outlook on Windows or Apple Mail on a Mac, or load the 10 demo emails with <code>python scripts/seed_demo_db.py</code> and reload this page.
+            Fetch mail from Outlook on Windows or Apple Mail on a Mac, or load the 12 demo emails with <code>python scripts/seed_demo_db.py</code> and reload this page.
           </p>
           <button type="button" className="btn btn-primary" style={{ marginTop: 16 }} onClick={onGoToFetch}>
             <CloudDownload size={16} aria-hidden="true" /> Fetch mail
@@ -232,6 +235,10 @@ export default function InboxPage({
                 <option value="All Classifications">Any type</option>
                 {EMAIL_TYPES.map(t => <option key={t} value={t}>{TYPE_META[t].label}</option>)}
               </select>
+              <label className="sr-only" htmlFor="sort-order">Sort this view</label>
+              <select id="sort-order" className="select" value={sorts[view]} onChange={e => setSorts({ ...sorts, [view]: e.target.value as Sort })}>
+                {SORTS.map(s => <option key={s.id} value={s.id}>Sort: {s.label}</option>)}
+              </select>
               <label className="check" style={{ fontSize: 14 }}>
                 <input type="checkbox" checked={needsActionOnly} onChange={e => setNeedsActionOnly(e.target.checked)} />
                 <span>Needs action only</span>
@@ -258,7 +265,7 @@ export default function InboxPage({
             <MailList emails={shown} doneIds={doneIds} selectedId={effectiveId} onOpen={id => open(id)} />
           )}
         </div>
-        <p className="list-keys" aria-hidden="true"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>e</kbd> done · <kbd>/</kbd> search · <kbd>Esc</kbd> close</p>
+        <p className="list-keys" aria-hidden="true"><kbd>j</kbd> next · <kbd>k</kbd> previous · <kbd>e</kbd> mark done · <kbd>/</kbd> search · <kbd>Esc</kbd> close</p>
       </section>
 
       <section className="read-pane" aria-label="Reading pane">

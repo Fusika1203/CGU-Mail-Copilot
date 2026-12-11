@@ -34,7 +34,7 @@ export default function ProfileSection({ profile, onChange, onReset }: {
     <>
       <Card
         title="Student profile"
-        description={<>The model reads this through <code className="settings-code">{'{{student_profile}}'}</code> to decide whether an email applies to you, for example a dormitory notice when you do not live in a dorm.</>}
+        description="The AI uses your profile to decide whether an email applies to you. For example, a dormitory notice matters less if you do not live in a dorm."
         action={confirming ? (
           <span role="group" aria-label="Confirm profile reset" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: 12.5, color: C.muted }}>Reset to defaults?</span>
