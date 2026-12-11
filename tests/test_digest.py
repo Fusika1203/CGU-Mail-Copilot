@@ -31,7 +31,7 @@ from backend.deps import db_rows_to_summaries
 from backend.schemas import DigestRequest, FetchRequest
 from backend.routers import digest as digest_mod
 from backend.routers.digest import (
-    _parse_received, _in_range, _select_emails, RANGE_DAYS, DIGEST_MAX_EMAILS,
+    _parse_received, _in_range, _select_emails, _needs_action, RANGE_DAYS, DIGEST_MAX_EMAILS,
 )
 from fastapi import HTTPException
 
@@ -347,6 +347,17 @@ def test_endpoint_no_matches_returns_message_no_llm_call():
 
 
 # ── standalone runner (no pytest needed) ──────────────────────────────────────
+
+
+def test_needs_action_ignores_translated_no_action():
+    # The reading language may be Chinese, Vietnamese or Thai; "no action" in any of them
+    # must not count as a to-do (it used to, because only the English text was matched).
+    for v in ["No action required", "No action required.", "不需要採取行動", "無需採取任何行動。",
+              "Không cần hành động", "ไม่ต้องดำเนินการ", "", None]:
+        assert not _needs_action({"required_actions": v}), v
+    assert _needs_action({"required_actions": "- Submit the form by Dec 22"})
+    assert _needs_action({"required_actions": "繳交申請表"})
+
 
 def _main():
     fns = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]

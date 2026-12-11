@@ -123,6 +123,12 @@
 .deadline { flex-wrap: wrap; }
 .deadline-missed { flex-basis: 100%; margin: 2px 0 0 32px; padding-top: 10px; border-top: 1px solid var(--danger-line); font-size: 14px; line-height: 1.5; color: var(--danger-text); }
 .deadline-missed a { color: inherit; font-weight: 600; }
+.reader-body > .deadline-note { margin: 10px 0 4px; }
+.deadline-note p { margin-top: 2px; }
+.deadline-note a { color: inherit; font-weight: 600; }
+.deadline-note-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.deadline-note-btn { margin-top: 8px; }
+.row-changed { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--warn-text); background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 999px; padding: 0 7px; }
 .deadline-all { list-style: none; display: grid; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
 .deadline.is-soon > svg { color: var(--medium-ink); }
 .deadline.is-soon .deadline-rel { background: var(--medium-soft); color: var(--medium-ink); }

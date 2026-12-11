@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, CalendarClock, Mail, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RotateCcw, Trash2, X,
+  ArrowLeft, CalendarClock, History, Mail, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RotateCcw, Trash2,
+  TriangleAlert, X,
 } from 'lucide-react';
 import type { Attachment, Email, EmailType, Priority } from '../../types';
 import { parseField, SHORT_LANGUAGE_LABEL } from '../../lib/summaryFields';
 import {
-  EMAIL_TYPES, LANGUAGE_OPTIONS, PRIORITIES, TYPE_META, cleanSenderEmail, convertRoc, dueLabel, dueOf, isEmptyValue,
+  EMAIL_TYPES, LANGUAGE_OPTIONS, PRIORITIES, TYPE_META, cleanSenderEmail, convertRoc, currentDeadline, dueLabel, dueOf, isEmptyValue,
   linkParts, receivedLabel, requiresAction, shortDate, splitItems,
 } from '../../lib/notice';
 import Seal from './Seal';
@@ -22,6 +23,8 @@ interface EmailDetailProps {
   onActionChange: (done: boolean) => void;
   onReclassify: (patch: { priority?: Priority; emailType?: EmailType }) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
+  /** Open another saved email, used by the deadline-change notices. */
+  onOpenEmail?: (id: number) => void;
 }
 
 const FILE_ICON: Record<Attachment['type'], typeof File> = {
@@ -41,7 +44,7 @@ function Lines({ text }: { text: string }) {
 }
 
 /** The reading pane: one email turned into an action card. */
-export default function EmailDetail({ email, onClose, stacked, focusOnOpen = false, actionDone, onActionChange, onReclassify, onDelete }: EmailDetailProps) {
+export default function EmailDetail({ email, onClose, stacked, focusOnOpen = false, actionDone, onActionChange, onReclassify, onDelete, onOpenEmail }: EmailDetailProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const undoneRef = useRef<HTMLButtonElement>(null);
   const [toggled, setToggled] = useState(false);
@@ -84,7 +87,11 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
   const title = email.subjectEN || email.summaryEN || email.subject;
   const sender = cleanSenderEmail(email.senderEmail);
   const due = dueOf(email);
-  const deadlineText = email.deadline && !isEmptyValue(email.deadline) ? convertRoc(email.deadline) : '';
+  const current = currentDeadline(email);
+  const deadlineText = current && !isEmptyValue(current) ? convertRoc(current) : '';
+  const superseded = email.supersededBy != null;
+  const oldDeadline = superseded && email.deadline && !isEmptyValue(email.deadline) ? convertRoc(email.deadline) : '';
+  const conflict = isEmptyValue(email.deadlineConflict) ? '' : convertRoc(email.deadlineConflict);
   const deadlineLines = splitItems(deadlineText);
   const needsAction = requiresAction(email);
   const actions = convertRoc(shown === 'en' && email.requiredActionsEN ? email.requiredActionsEN : email.requiredActions);
@@ -103,6 +110,7 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
   const contactWho = (isEmptyValue(contactText) ? email.senderName : contactText.split(/[,，(（]/)[0].trim()) || 'the office';
 
   const facts = [
+    { label: 'Date sources', value: email.deadlineSources },
     { label: 'Contact', value: parseField(email.originalBody, 'People, office, or department to contact') },
     { label: 'Links and forms', value: parseField(email.originalBody, 'Links, forms, or document numbers') },
     { label: 'Attachment summary', value: parseField(email.originalBody, 'Attachment summary') },
@@ -180,7 +188,7 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
           <div className="deadline-main">
             {due ? (
               <>
-                <span className="deadline-label">{actionDone && needsAction ? 'Done · was due' : due.days < 0 ? 'Deadline passed' : 'Deadline'}</span>
+                <span className="deadline-label">{actionDone && needsAction ? 'Done · was due' : due.days < 0 ? 'Deadline passed' : superseded ? 'New deadline' : 'Deadline'}</span>
                 <span className="deadline-date num">{shortDate(due.iso).weekday}, {shortDate(due.iso).day}, {shortDate(due.iso).year}</span>
               </>
             ) : (
@@ -201,11 +209,63 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
           )}
         </section>
 
+        {superseded && (
+          <aside className="callout callout-warn deadline-note" aria-label="Deadline changed">
+            <History size={17} aria-hidden="true" />
+            <div>
+              <strong>The deadline changed after this email.</strong>
+              <p>
+                A later email (#{email.supersededBy}) replaced {oldDeadline ? <span className="num">{oldDeadline}</span> : 'this date'} with{' '}
+                <span className="num">{convertRoc(email.latestDeadline)}</span>. Follow the newer email.
+              </p>
+              {onOpenEmail && email.supersededBy != null && (
+                <button type="button" className="btn btn-sm deadline-note-btn" onClick={() => onOpenEmail(email.supersededBy as number)}>
+                  Open the newer email
+                </button>
+              )}
+            </div>
+          </aside>
+        )}
+
+        {email.updatesIds.length > 0 && (
+          <aside className="callout callout-info deadline-note" aria-label="Updates an earlier email">
+            <History size={17} aria-hidden="true" />
+            <div>
+              <strong>This email changes an earlier deadline.</strong>
+              <p>It replaces the date in {email.updatesIds.map(id => `#${id}`).join(', ')}. The Inbox now shows this date on both.</p>
+              {onOpenEmail && (
+                <span className="deadline-note-links">
+                  {email.updatesIds.map(id => (
+                    <button key={id} type="button" className="btn btn-sm deadline-note-btn" onClick={() => onOpenEmail(id)}>
+                      Open earlier email #{id}
+                    </button>
+                  ))}
+                </span>
+              )}
+            </div>
+          </aside>
+        )}
+
+        {conflict && (
+          <aside className="callout callout-warn deadline-note" aria-label="Dates disagree">
+            <TriangleAlert size={17} aria-hidden="true" />
+            <div>
+              <strong>The email and its attachments give different dates.</strong>
+              <p>{conflict}</p>
+              <p>
+                Plan for the earlier date and confirm with {contactWho}
+                {contactEmail ? <> at <a href={`mailto:${contactEmail}?subject=${encodeURIComponent(`Which deadline is correct? ${title}`)}`}>{contactEmail}</a></> : null}.
+              </p>
+            </div>
+          </aside>
+        )}
+
         <section className="reader-section" aria-labelledby="todo-title">
           <h2 id="todo-title" className="reader-h2">What you need to do</h2>
           {needsAction ? (
             <>
               {overdueOpen && <p className="hint" style={{ marginTop: -4, marginBottom: 10 }}>These were the steps before the deadline passed.</p>}
+              {superseded && !overdueOpen && <p className="hint" style={{ marginTop: -4, marginBottom: 10 }}>These steps quote the original date. Use the new deadline above.</p>}
               <ol className={`steps ${actionDone ? 'is-done' : ''}`}>
                 {splitItems(actions).map((step, i) => <li key={i}><Linked text={step} /></li>)}
               </ol>

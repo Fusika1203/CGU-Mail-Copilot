@@ -3,6 +3,7 @@
 // SAME order as the backend, so this logic is kept pure and separate (and unit-
 // testable) rather than inlined in the component.
 import type { Email, Priority, EmailType } from '../types';
+import { isNoAction } from './notice';
 
 // Rolling window length in days per range label (null = no date filter).
 // Must match RANGE_DAYS in backend/routers/digest.py.
@@ -47,8 +48,7 @@ export interface DigestSelectionOptions {
 export const OVERDUE_KEEP_DAYS = 30;
 
 function needsAction(e: Email): boolean {
-  const v = (e.requiredActions ?? '').trim().toLowerCase();
-  return v !== '' && v !== 'no action required';
+  return !isNoAction(e.requiredActions);
 }
 
 /** Mirror of backend `_due_in_window`: a deadline between today and today + days,

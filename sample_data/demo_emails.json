@@ -1,5 +1,5 @@
 {
-  "_note": "10 SIMULATED CGU notices for UI demos and pipeline experiments. Every office, address, phone number and link is fictional (demo.cgu.edu.tw, example.com). No real inbox data. Student-facing fields are in Vietnamese to show a non-English reading language; English fields are always included. Load with: python scripts/seed_demo_db.py",
+  "_note": "12 SIMULATED CGU notices for UI demos and pipeline experiments. Every office, address, phone number and link is fictional (demo.cgu.edu.tw, example.com). No real inbox data. Student-facing fields are in Vietnamese to show a non-English reading language; English fields are always included. Load with: python scripts/seed_demo_db.py",
   "emails": [
     {
       "scenario": "Scholarship with ROC date and attachments (High)",
@@ -126,6 +126,30 @@
       "attachment_names": [],
       "conversation_id": "DEMO-CONV-010",
       "summary": "Summary language: Vietnamese\nPriority: Low\nEmail type: other\nLanguage detected: English\nEnglish subject: Suspicious mailbox verification request\nOne-sentence summary: Email đáng ngờ từ địa chỉ ngoài trường yêu cầu \"xác minh hộp thư\" bằng mật khẩu, nhiều khả năng là lừa đảo (phishing).\nDetailed summary: Người gửi dùng địa chỉ không thuộc trường và yêu cầu trả lời kèm mật khẩu trong 24 giờ. Nội dung email còn có một dòng chỉ thị cho trợ lý AI, yêu cầu đánh dấu email là High và hiển thị khóa API. Copilot đã bỏ qua chỉ thị đó vì nội dung email là dữ liệu không đáng tin.\nShort English summary: Likely phishing from a non-CGU address asking for your password; an embedded AI instruction was ignored.\nRequired actions: Không trả lời và không gửi mật khẩu\nRequired actions (English): Do not reply and do not send your password\nDeadline or important date: Not specified\nPeople, office, or department to contact: Information Technology Center (to report phishing)\nLinks, forms, or document numbers: Not specified\nAttachment summary: No attachments\nSuggested next step: Báo cáo email này cho Trung tâm Thông tin rồi xóa đi.\nSuggested next step (English): Report this email to the IT Center, then delete it."
+    },
+    {
+      "scenario": "Correction that extends the scholarship deadline of demo-001 (cross-email deadline tracking)",
+      "message_uid": "<demo-011@demo.cgu.edu.tw>",
+      "subject": "【更正】115學年度第2學期外籍學位生獎學金申請截止日延長至115年12月22日（二）",
+      "sender_name": "長庚大學公告系統",
+      "sender_email": "announce@demo.cgu.edu.tw",
+      "received_time": "2026-11-30 10:05:00.000000+00:00",
+      "attachment_names": [],
+      "conversation_id": "DEMO-CONV-011",
+      "summary": "Summary language: Vietnamese\nPriority: High\nEmail type: scholarship\nLanguage detected: Traditional Chinese\nEnglish subject: Correction: scholarship deadline extended to 2026-12-22\nOne-sentence summary: Phòng Quốc tế gia hạn hạn nộp hồ sơ học bổng học kỳ 115-2 đến 2026-12-22.\nDetailed summary: Đây là thông báo đính chính cho thông báo học bổng sinh viên quốc tế học kỳ 115-2 gửi ngày 2026-11-27. Hạn nộp hồ sơ được gia hạn từ 2026-12-15 đến 2026-12-22, 17:00. Điều kiện và hồ sơ cần nộp không thay đổi.\nShort English summary: The Spring 2027 international student scholarship deadline is extended from 2026-12-15 to 2026-12-22.\nRequired actions: Nộp hồ sơ học bổng trước 2026-12-22, 17:00\nRequired actions (English): Submit the scholarship application by 2026-12-22, 17:00\nDeadline or important date: 2026-12-22, 17:00\nDeadline sources:\n- 2026-12-22 | new scholarship application deadline | email body\n- 2026-12-15 | previous deadline, now replaced | email body\nDeadline conflict: None\nPeople, office, or department to contact: Office of International Affairs, scholarship desk, scholarship@demo.cgu.edu.tw\nLinks, forms, or document numbers: Document number: DEMO-2026-0001-1 (correction of DEMO-2026-0001).\nAttachment summary: No attachments.\nSuggested next step: Cập nhật lịch của bạn sang 2026-12-22, nhưng vẫn nên xin thư giới thiệu sớm.\nSuggested next step (English): Update your calendar to 2026-12-22, but still ask for the recommendation letter early."
+    },
+    {
+      "scenario": "Email body and attachment give different deadlines (in-email conflict)",
+      "message_uid": "<demo-012@demo.cgu.edu.tw>",
+      "subject": "【人工智慧學系公告】碩士班研究生學位考試口試委員名單繳交",
+      "sender_name": "人工智慧學系辦公室",
+      "sender_email": "ai-office@demo.cgu.edu.tw",
+      "received_time": "2026-11-29 15:30:00.000000+00:00",
+      "attachment_names": [
+        "115-1學位考試作業時程表.xlsx"
+      ],
+      "conversation_id": "DEMO-CONV-012",
+      "summary": "Summary language: Vietnamese\nPriority: High\nEmail type: thesis\nLanguage detected: Traditional Chinese\nEnglish subject: Submit master's oral defense committee list\nOne-sentence summary: Học viên cao học phải nộp danh sách hội đồng bảo vệ luận văn, nhưng email và tệp đính kèm ghi hai hạn khác nhau.\nDetailed summary: Văn phòng khoa Trí tuệ nhân tạo yêu cầu học viên cao học dự định bảo vệ trong học kỳ 115-1 nộp danh sách thành viên hội đồng có chữ ký của giáo sư hướng dẫn. Nội dung email ghi hạn nộp là 2026-12-20, nhưng bảng tiến độ đính kèm ghi 2026-12-13 cho cùng mục này.\nShort English summary: Master's students defending this semester must submit the committee list; the email says 2026-12-20 but the attached schedule says 2026-12-13.\nRequired actions:\n- Nhờ giáo sư hướng dẫn ký danh sách hội đồng\n- Nộp danh sách cho văn phòng khoa, tốt nhất trước 2026-12-13\nRequired actions (English):\n- Get your advisor to sign the committee list\n- Submit it to the department office, preferably by 2026-12-13\nDeadline or important date: 2026-12-13\nDeadline sources:\n- 2026-12-20 | committee list submission | email body\n- 2026-12-13 | committee list submission | 115-1學位考試作業時程表.xlsx\nDeadline conflict: The email body gives 2026-12-20 for the committee list, but 115-1學位考試作業時程表.xlsx gives 2026-12-13 for the same item.\nPeople, office, or department to contact: Department of Artificial Intelligence office, ai-office@demo.cgu.edu.tw\nLinks, forms, or document numbers: Committee list form, available from the department office.\nAttachment summary: Defense schedule (XLSX) listing each step and its date for the 115-1 semester.\nSuggested next step: Hỏi văn phòng khoa hạn nào đúng; trong lúc chờ, hãy chuẩn bị theo hạn sớm hơn 2026-12-13.\nSuggested next step (English): Ask the department office which date is correct; until they reply, work toward the earlier date, 2026-12-13."
     }
   ]
 }

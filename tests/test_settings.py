@@ -289,6 +289,30 @@ def test_api_test_summary_needs_api_key():
 
 # ── standalone runner (no pytest needed) ──────────────────────────────────────
 
+
+def test_load_env_file_skips_blank_values():
+    # A blank CGU_API_KEY= line in .env must not wipe the key set in the shell (the
+    # README test command sets a dummy one); non-blank .env values still win.
+    import os
+    from utils import load_env_file
+    with tempfile.TemporaryDirectory() as d:
+        env = Path(d) / ".env"
+        env.write_text("ZZ_TEST_KEY=\nZZ_TEST_MODEL=from-env\n", encoding="utf-8")
+        old = {k: os.environ.get(k) for k in ("ZZ_TEST_KEY", "ZZ_TEST_MODEL")}
+        os.environ["ZZ_TEST_KEY"] = "dummy"
+        os.environ["ZZ_TEST_MODEL"] = "from-shell"
+        try:
+            load_env_file(env)
+            assert os.environ["ZZ_TEST_KEY"] == "dummy"
+            assert os.environ["ZZ_TEST_MODEL"] == "from-env"
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+
 def _main():
     fns = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     passed = failed = 0

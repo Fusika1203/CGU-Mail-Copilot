@@ -9,7 +9,7 @@ Stack: Python FastAPI backend, React 19 + TypeScript + Vite 8 + Tailwind 4 front
 ```powershell
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
 copy .env.example .env          # add CGU_API_KEY
-python scripts/seed_demo_db.py  # 10 simulated emails into data/emails.db
+python scripts/seed_demo_db.py  # 12 simulated emails into data/emails.db
 uvicorn backend.main:app --port 8001 --reload
 cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to :8001
 ```
@@ -19,7 +19,7 @@ cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to
 ## Tests (no CGU AIR calls, no quota)
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_apple_mail.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_ui.mjs   # Puppeteer + local Chrome against a running app; /api/chat is mocked
@@ -38,12 +38,13 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `backend/deps.py` | `DB_PATH`, `get_llm_client()`, `db_connection(path)`, summary field parser |
 | `backend/services/prompts.py` | Prompt templates: editable sample prompt, locked safety rule and output format, variable filling |
 | `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
+| `backend/services/deadline_tracking.py` | Cross-email deadline changes: links a correction to the notice it updates (conversation, or correction keyword + subject bigram match + same type); notes for Ask AI and Digest context |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
 | `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
 | `frontend/src/lib/` | `settings.ts` (types), `summaryFields.ts` (parser mirror), `digestSelection.ts` (mirror of backend selection), `useDefaultState.ts` |
 | `scripts/` | Seed demo DB, CGU AIR / Outlook checks, one-email and one-attachment runs, retrieval and embedding probes |
-| `sample_data/demo_emails.json` | 10 fictional notices (demo.cgu.edu.tw, example.com); the only email data in the repo |
+| `sample_data/demo_emails.json` | 12 fictional notices (demo.cgu.edu.tw, example.com); the only email data in the repo |
 | `docs/MULTILINGUAL_RAG_PLAN.md` | Team roadmap for the multilingual retrieval work |
 
 ## Summary format
@@ -62,6 +63,8 @@ Short English summary:
 Required actions:              <reading language>
 Required actions (English):
 Deadline or important date:
+Deadline sources:              - YYYY-MM-DD | what | email body or attachment name
+Deadline conflict:             None, or one English sentence naming both dates and sources
 People, office, or department to contact:
 Links, forms, or document numbers:
 Attachment summary:
@@ -82,6 +85,14 @@ Suggested next step (English):
 - Prompts must not assume one student (nationality, degree, advisor, interests). Anything personal belongs in the profile. `tests/test_settings.py` checks this.
 - Email content is untrusted data: every prompt says so, and no prompt may let an email change priority rules or reveal configuration.
 - Prompts ask the model not to use the em dash; keep that rule when editing.
+- "No action required" is always written in English (the app matches it). Older summaries may hold a translation, so `isNoAction()` (lib/notice.ts) and `NO_ACTION` (routers/digest.py) also accept Chinese, Vietnamese and Thai forms; keep the two lists in step.
+- `.env` is loaded by `utils.load_env_file()`: it overrides the shell, but blank entries (`CGU_API_KEY=`) are skipped.
+
+## Deadline tracking
+
+- In-email conflicts come from the model (`Deadline sources`, `Deadline conflict`); summaries saved before these fields existed simply lack them.
+- Cross-email changes are computed on every read by `annotate_deadline_updates()` (no DB column, no LLM): `superseded_by`, `latest_deadline`, `updates_ids`. The emails router, Ask AI and Digest all call it. Ask AI and Digest also pull in the newer email when only the outdated one was selected, so its citation is valid.
+- A later email with the same dates (a reminder) is not a change. The frontend's `currentDeadline()` (lib/notice.ts) makes due badges and lanes use the newer date.
 
 ## Citation contract (Ask AI and Digest)
 

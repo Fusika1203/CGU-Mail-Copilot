@@ -1,6 +1,6 @@
-import { Check, Paperclip } from 'lucide-react';
+import { Check, History, Paperclip, TriangleAlert } from 'lucide-react';
 import type { Email } from '../../types';
-import { TYPE_META, dueLabel, dueOf, requiresAction, shortDate, splitItems, type Due } from '../../lib/notice';
+import { TYPE_META, dueLabel, dueOf, isEmptyValue, requiresAction, shortDate, splitItems, type Due } from '../../lib/notice';
 import Seal from './Seal';
 import NoBreakDates from '../NoBreakDates';
 
@@ -55,7 +55,8 @@ export default function MailList({ emails, doneIds, selectedId, onOpen }: MailLi
         const subject = e.subjectEN || e.subject;
         const headline = rowHeadline(e);
         const next = rowNext(e);
-        const label = `${headline}. ${done ? 'Done' : due ? `${due.days < 0 ? 'Overdue' : 'Due'} ${shortDate(due.iso).day}, ${dueLabel(due)}` : 'No date'}. ${e.priority} priority. ${subject}`;
+        const dateNote = e.supersededBy != null ? ' Deadline changed by a later email.' : !isEmptyValue(e.deadlineConflict) ? ' Dates differ between email and attachment.' : '';
+        const label = `${headline}. ${done ? 'Done' : due ? `${due.days < 0 ? 'Overdue' : 'Due'} ${shortDate(due.iso).day}, ${dueLabel(due)}` : 'No date'}.${dateNote} ${e.priority} priority. ${subject}`;
         return (
           <li key={e.id}>
             <button
@@ -79,6 +80,16 @@ export default function MailList({ emails, doneIds, selectedId, onOpen }: MailLi
                 <span className="row-tags">
                   <span className="row-from" lang={CJK.test(e.senderName) ? 'zh-Hant' : undefined}>{e.senderName}</span>
                   <span className={`type-chip g-${type.group}`}>{type.label}</span>
+                  {e.supersededBy != null && (
+                    <span className="row-changed" title={`Deadline changed by email #${e.supersededBy}`}>
+                      <History size={12} aria-hidden="true" />Date changed
+                    </span>
+                  )}
+                  {e.supersededBy == null && !isEmptyValue(e.deadlineConflict) && (
+                    <span className="row-changed" title="The email and its attachments give different dates">
+                      <TriangleAlert size={12} aria-hidden="true" />Dates differ
+                    </span>
+                  )}
                   {e.attachments.length > 0 && (
                     <span className="row-clip" title={`${e.attachments.length} attachment${e.attachments.length === 1 ? '' : 's'}`}>
                       <Paperclip size={13} aria-hidden="true" />{e.attachments.length}

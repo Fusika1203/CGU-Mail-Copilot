@@ -9,18 +9,17 @@ from pathlib import Path
 import fitz  # PyMuPDF
 import openpyxl
 from docx import Document
-from dotenv import load_dotenv
 from openai import OpenAI
 from pypdf import PdfReader
 
 from backend.services.prompts import build_summary_prompt, stamp_summary_language
 from backend.services.settings_store import load_settings
-from utils import clean_text, create_cgu_client, get_latest_inbox_mail_items, print_email_menu, safe_filename
+from utils import clean_text, create_cgu_client, load_env_file, get_latest_inbox_mail_items, print_email_menu, safe_filename
 
 
-# override=True: .env is the single source of truth. Without it, a CGU_MODEL already
-# present in the process environment (inherited from the shell) silently wins.
-load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
+# .env is the single source of truth: without overriding, a CGU_MODEL already present in
+# the process environment (inherited from the shell) silently wins. Blank entries are skipped.
+load_env_file(Path(__file__).resolve().parent / ".env")
 
 CGU_API_KEY = os.getenv("CGU_API_KEY")
 CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/cgullmapi/v1")

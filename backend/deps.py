@@ -9,10 +9,10 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from dotenv import load_dotenv
+from utils import load_env_file
 
-# override=True: .env wins over any stale CGU_* value inherited from the shell.
-load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=True)
+# .env wins over any stale CGU_* value inherited from the shell; blank entries are skipped.
+load_env_file(Path(__file__).resolve().parent.parent / ".env")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_DIR / "data" / "emails.db"
@@ -66,7 +66,8 @@ SUMMARY_LABELS = [
     "One-sentence summary", "Detailed summary",
     "Short English summary", "Required actions",
     "Required actions (English)",
-    "Deadline or important date", "People, office, or department to contact",
+    "Deadline or important date", "Deadline sources", "Deadline conflict",
+    "People, office, or department to contact",
     "Links, forms, or document numbers", "Attachment summary",
     "Suggested next step",
     "Suggested next step (English)",
@@ -139,6 +140,9 @@ def db_rows_to_summaries(rows: list[sqlite3.Row]) -> list[dict]:
             "detailed_summary":     extract_field(summary, "Detailed summary"),
             "short_english_summary": extract_field(summary, "Short English summary"),
             "deadline":         extract_field(summary, "Deadline or important date"),
+            "deadline_sources": extract_field(summary, "Deadline sources"),
+            "deadline_conflict": extract_field(summary, "Deadline conflict"),
+            "conversation_id":  d.get("conversation_id") or "",
             "required_actions":    extract_field(summary, "Required actions"),
             "required_actions_en": extract_field(summary, "Required actions (English)"),
             "suggested_next_step":    extract_field(summary, "Suggested next step"),

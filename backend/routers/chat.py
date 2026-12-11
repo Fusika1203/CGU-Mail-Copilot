@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.deps import CGU_MODEL, DB_PATH, db_connection, db_rows_to_summaries, extract_field, get_llm_client
 from backend.schemas import ChatRequest, ChatResponse, RetrievalMatch
+from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
 from backend.services.prompts import build_extra_block, profile_block
 from backend.services.retrieval import RetrievalCandidate, is_follow_up, retrieve_emails
 from backend.services.settings_store import load_settings
@@ -33,7 +34,32 @@ NO_MATCH_MESSAGES = {
 }
 
 
-def _build_context(candidates: list[RetrievalCandidate]) -> str:
+def _with_deadline_updates(
+    candidates: list[RetrievalCandidate], by_id: dict[int, dict]
+) -> list[RetrievalCandidate]:
+    """Append the newer notice for any selected email whose deadline was later changed.
+
+    Without this, a question that matches only the original announcement would be
+    answered with the stale date, because the correction email may use other words.
+    """
+    selected = {int(c.email["id"]) for c in candidates}
+    extra: list[RetrievalCandidate] = []
+    for candidate in candidates:
+        newer_id = candidate.email.get("superseded_by")
+        if newer_id and newer_id not in selected and newer_id in by_id:
+            selected.add(newer_id)
+            extra.append(RetrievalCandidate(
+                email=by_id[newer_id],
+                score=candidate.score,
+                matched_terms=("deadline update",),
+                matched_fields=("deadline",),
+                exact_matches=0,
+            ))
+    return candidates + extra
+
+
+def _build_context(candidates: list[RetrievalCandidate], by_id: dict[int, dict] | None = None) -> str:
+    by_id = by_id or {int(c.email["id"]): c.email for c in candidates}
     parts = []
     for candidate in candidates:
         email = candidate.email
@@ -51,6 +77,9 @@ def _build_context(candidates: list[RetrievalCandidate]) -> str:
             ("Suggested next step (English)", email.get("suggested_next_step_en", "")),
             ("Attachment summary", email.get("attachment_summary", "") or extract_field(summary, "Attachment summary")),
         ]
+        update_note = deadline_update_note(email, by_id)
+        if update_note:
+            structured_values.append(("Deadline tracking", update_note))
         details = "\n".join(
             f"{label}: {value.strip()}"
             for label, value in structured_values
@@ -141,7 +170,8 @@ def ask_chat(req: ChatRequest):
             """
         ).fetchall()
 
-    emails = db_rows_to_summaries(rows)
+    emails = annotate_deadline_updates(db_rows_to_summaries(rows))
+    by_id = {int(e["id"]): e for e in emails}
     if not emails:
         return ChatResponse(
             answer="Database has no usable email summaries. Use Fetch to import or re-process emails.",
@@ -177,7 +207,8 @@ def ask_chat(req: ChatRequest):
             retrieval=[],
         )
 
-    context = _build_context(candidates)
+    candidates = _with_deadline_updates(candidates, by_id)
+    context = _build_context(candidates, by_id)
     settings = load_settings()
     prompt = f"""You are CGU Mail Copilot, a local assistant for an international student at Chang Gung University.
 
@@ -203,6 +234,8 @@ Answer requirements:
 - Cite factual claims using [Email #ID] immediately after the relevant sentence or bullet.
 - Include relevant CGU emails, required actions, important dates, and a suggested next step when supported.
 - Use only IDs present in the selected summaries.
+- If an email is marked OUTDATED under "Deadline tracking", give the newer date from the later email and say the deadline changed, citing both emails.
+- If "Deadline tracking" says dates disagree inside one email, mention both dates and suggest confirming with the office.
 - If a date uses Taiwan ROC year format, convert it (115=2026, 114=2025).
 - Do not overstate urgency when no action is required.
 - Write every heading and fallback sentence in the requested answer language.

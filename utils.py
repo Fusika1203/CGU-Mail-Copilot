@@ -6,8 +6,20 @@ import re
 import warnings
 
 import httpx
+from dotenv import dotenv_values
 from openai import OpenAI
 
+
+
+def load_env_file(path) -> None:
+    """Load .env so it wins over values inherited from the shell, skipping blank entries.
+
+    .env is the single source of truth, but a blank line such as ``CGU_API_KEY=`` must
+    not wipe a value set on purpose in the shell (e.g. the dummy key the tests use).
+    """
+    for key, value in dotenv_values(path).items():
+        if value:
+            os.environ[key] = value
 
 def create_cgu_client(api_key: str, base_url: str) -> OpenAI:
     """
