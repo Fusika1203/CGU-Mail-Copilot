@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  ClipboardCopy, Eye, FileUp, FlaskConical, Loader2, Lock, Play, RotateCcw, TriangleAlert, Check,
+  ClipboardCopy, Eye, FileUp, FlaskConical, Loader2, Lock, Play, RotateCcw, Sparkles, TriangleAlert, Check,
 } from 'lucide-react';
 import { readError, type AppSettings, type PromptMeta } from '../../lib/settings';
 import { Badge, Button, Card } from './ui';
@@ -22,7 +22,7 @@ const SAMPLE_NOTICE = `【宿舍公告】下學期宿舍申請
 const ABOUT: Record<PromptKey, { title: string; description: string; base: string[]; placeholder: string }> = {
   summary_instructions: {
     title: 'Email summary prompt',
-    description: 'Runs once for every new email during Fetch. It decides the priority and email type and writes the action card. Changes apply to the next email processed; saved emails keep their old summary.',
+    description: 'Describe yourself in a few sentences and the AI writes this prompt for you. It runs once for every new email during Fetch, decides the priority and email type, and writes the action card. Changes apply to the next email processed; saved emails keep their old summary.',
     base: [],
     placeholder: '',
   },
@@ -64,17 +64,22 @@ interface TestResult {
   latency_ms: number;
 }
 
-export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured, onChange }: {
+export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured, resetCount, onWritingChange, onChange }: {
   draft: AppSettings;
   defaults: AppSettings;
   meta: PromptMeta;
   apiKeyConfigured: boolean;
-  onChange: (prompts: AppSettings['prompts']) => void;
+  /** Changes on Discard; clears the Write-my-prompt message. */
+  resetCount: number;
+  /** Lets the page hold Save and Discard while the AI writes the prompt. */
+  onWritingChange: (writing: boolean) => void;
+  /** Merged into the latest draft, so a slow AI reply cannot undo later edits. */
+  onChange: (patch: Partial<AppSettings['prompts']>) => void;
 }) {
   const [tab, setTab] = useState<PromptKey>('summary_instructions');
   const value = draft.prompts[tab];
   const max = tab === 'summary_instructions' ? meta.max_prompt_chars : meta.max_extra_chars;
-  const setValue = (v: string) => onChange({ ...draft.prompts, [tab]: v });
+  const setValue = (v: string) => onChange({ [tab]: v });
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -116,6 +121,35 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
   const copy = async () => {
     try { await navigator.clipboard.writeText(value); flash('ok', 'Copied to clipboard.'); }
     catch { flash('bad', 'Could not copy. Select the text and press Ctrl+C.'); }
+  };
+
+  // The AI writes the summary prompt from the student's own description (uses CGU AIR quota)
+  const description = draft.prompts.summary_description;
+  const [writing, setWriting] = useState(false);
+  const [writeStatus, setWriteStatus] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  // Discard: drop the message about the old draft
+  const [seenReset, setSeenReset] = useState(resetCount);
+  if (seenReset !== resetCount) { setSeenReset(resetCount); setWriteStatus(null); }
+  const writePrompt = async () => {
+    const current = draft.prompts.summary_instructions;
+    if (current.trim() && current !== defaults.prompts.summary_instructions
+      && !window.confirm('Replace your current email summary prompt with one the AI writes? Your current text will be lost unless you copy it first.')) return;
+    setWriting(true); onWritingChange(true); setWriteStatus(null);
+    try {
+      const res = await fetch('/api/settings/write-prompt', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description }),
+      });
+      if (!res.ok) throw new Error(await readError(res));
+      const body = await res.json();
+      onChange({ summary_instructions: body.prompt });
+      setEditorOpen(true);
+      setWriteStatus({ tone: 'ok', text: 'Prompt written. Check it below, then Save to keep it.' });
+    } catch (e) {
+      setWriteStatus({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not write the prompt.' });
+    } finally {
+      setWriting(false); onWritingChange(false);
+    }
   };
 
   // Preview of the assembled prompt (no LLM call)
@@ -165,6 +199,52 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
   const missingProfile = isSummary && !value.includes('{{student_profile}}');
   const unknownVars = [...new Set(value.match(/\{\{[^{}]+\}\}/g) ?? [])].filter(v => !meta.variables.some(m => m.name === v));
   const nearLimit = value.length > max * 0.9;
+  const locked = isSummary && writing;
+
+  const editor = (
+    <>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Insert:</span>
+        {meta.variables.map(v => (
+          <button key={v.name} type="button" className="settings-var" title={v.description} disabled={locked} onClick={() => insertAtCursor(v.name)}>
+            {variableLabel(v.name)}
+          </button>
+        ))}
+        <span style={{ flex: 1 }} />
+        <input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={e => void importFile(e.target.files?.[0])} />
+        <Button variant="ghost" onClick={() => fileRef.current?.click()} disabled={locked}><FileUp size={14} aria-hidden="true" /> Import file</Button>
+        <Button variant="ghost" onClick={() => void copy()} disabled={!value}><ClipboardCopy size={14} aria-hidden="true" /> Copy</Button>
+      </div>
+
+      <label htmlFor={`prompt-${tab}`} className="sr-only">{about.title}</label>
+      <textarea
+        id={`prompt-${tab}`} ref={textareaRef} value={value} maxLength={max} spellCheck={false} readOnly={locked}
+        placeholder={about.placeholder}
+        onChange={e => setValue(e.target.value)}
+        rows={isSummary ? 22 : 7}
+        className="settings-input settings-mono"
+      />
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, marginTop: 8, minHeight: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {missingProfile && (
+            <span style={{ fontSize: 12, color: C.warn, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <TriangleAlert size={13} aria-hidden="true" /> This prompt does not include your student profile, so the AI will not see it. Use the Student profile button above to add it.
+            </span>
+          )}
+          {unknownVars.length > 0 && (
+            <span style={{ fontSize: 12, color: C.warn, display: 'flex', gap: 6, alignItems: 'center' }}>
+              <TriangleAlert size={13} aria-hidden="true" /> Unknown variable {unknownVars.join(', ')} will be sent as plain text.
+            </span>
+          )}
+          {notice && <span role="status" style={{ fontSize: 12, color: notice.tone === 'ok' ? C.success : C.danger }}>{notice.text}</span>}
+        </div>
+        <span style={{ fontSize: 12, color: nearLimit ? C.warn : C.faint, fontVariantNumeric: 'tabular-nums' }}>
+          {value.length.toLocaleString()} / {max.toLocaleString()}
+        </span>
+      </div>
+    </>
+  );
 
   return (
     <>
@@ -182,7 +262,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
       <Card
         title={about.title}
         description={about.description}
-        action={<Button variant="ghost" onClick={restore} disabled={value === defaults.prompts[tab]}><RotateCcw size={14} aria-hidden="true" /> {isSummary ? 'Restore sample prompt' : 'Clear'}</Button>}
+        action={<Button variant="ghost" onClick={restore} disabled={locked || value === defaults.prompts[tab]}><RotateCcw size={14} aria-hidden="true" /> {isSummary ? 'Restore sample prompt' : 'Clear'}</Button>}
       >
         {!isSummary && (
           <div style={{ background: C.subtle, borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
@@ -195,46 +275,40 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
           </div>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: C.muted }}>Insert:</span>
-          {meta.variables.map(v => (
-            <button key={v.name} type="button" className="settings-var" title={v.description} onClick={() => insertAtCursor(v.name)}>
-              {variableLabel(v.name)}
-            </button>
-          ))}
-          <span style={{ flex: 1 }} />
-          <input ref={fileRef} type="file" accept=".txt,.md,text/plain,text/markdown" hidden onChange={e => void importFile(e.target.files?.[0])} />
-          <Button variant="ghost" onClick={() => fileRef.current?.click()}><FileUp size={14} aria-hidden="true" /> Import file</Button>
-          <Button variant="ghost" onClick={() => void copy()} disabled={!value}><ClipboardCopy size={14} aria-hidden="true" /> Copy</Button>
-        </div>
-
-        <label htmlFor={`prompt-${tab}`} className="sr-only">{about.title}</label>
-        <textarea
-          id={`prompt-${tab}`} ref={textareaRef} value={value} maxLength={max} spellCheck={false}
-          placeholder={about.placeholder}
-          onChange={e => setValue(e.target.value)}
-          rows={isSummary ? 22 : 7}
-          className="settings-input settings-mono"
-        />
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, marginTop: 8, minHeight: 20 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            {missingProfile && (
-              <span style={{ fontSize: 12, color: C.warn, display: 'flex', gap: 6, alignItems: 'center' }}>
-                <TriangleAlert size={13} aria-hidden="true" /> This prompt does not include your student profile, so the AI will not see it. Use the Student profile button above to add it.
+        {isSummary && (
+          <div style={{ marginBottom: 4 }}>
+            <label htmlFor="prompt-description" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 6 }}>About you</label>
+            <textarea id="prompt-description" className="settings-input" rows={4} maxLength={meta.max_description_chars}
+              value={description} disabled={writing}
+              placeholder="e.g. First-year master's student in AI, living off campus. My advisor is Prof. Lin and I work in his lab. Scholarships and visa notices matter most; I don't care about sports or alumni news."
+              onChange={e => onChange({ summary_description: e.target.value })}
+              style={{ resize: 'vertical', lineHeight: 1.5 }} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 10 }}>
+              <Button variant="primary" onClick={() => void writePrompt()} disabled={!apiKeyConfigured || writing || description.trim().length < 10}>
+                {writing ? <Loader2 size={14} className="settings-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+                {writing ? 'Writing…' : 'Write my prompt'}
+              </Button>
+              <span style={{ fontSize: 12, color: apiKeyConfigured ? C.faint : C.warn }}>
+                {apiKeyConfigured ? 'Uses one CGU AIR call (about 10–60 s).' : 'Needs CGU_API_KEY in .env. See the Connection section.'}
               </span>
-            )}
-            {unknownVars.length > 0 && (
-              <span style={{ fontSize: 12, color: C.warn, display: 'flex', gap: 6, alignItems: 'center' }}>
-                <TriangleAlert size={13} aria-hidden="true" /> Unknown variable {unknownVars.join(', ')} will be sent as plain text.
+              <span style={{ marginLeft: 'auto', fontSize: 12, color: C.faint, fontVariantNumeric: 'tabular-nums' }}>
+                {description.length.toLocaleString()} / {meta.max_description_chars.toLocaleString()}
               </span>
+            </div>
+            {writeStatus && (
+              <p role={writeStatus.tone === 'bad' ? 'alert' : 'status'} style={{ fontSize: 12, color: writeStatus.tone === 'ok' ? C.success : C.danger, marginTop: 8 }}>
+                {writeStatus.text}
+              </p>
             )}
-            {notice && <span role="status" style={{ fontSize: 12, color: notice.tone === 'ok' ? C.success : C.danger }}>{notice.text}</span>}
           </div>
-          <span style={{ fontSize: 12, color: nearLimit ? C.warn : C.faint, fontVariantNumeric: 'tabular-nums' }}>
-            {value.length.toLocaleString()} / {max.toLocaleString()}
-          </span>
-        </div>
+        )}
+
+        {isSummary ? (
+          <details className="settings-details" open={editorOpen} onToggle={e => setEditorOpen(e.currentTarget.open)}>
+            <summary>See or edit the prompt</summary>
+            <div style={{ marginTop: 10 }}>{editor}</div>
+          </details>
+        ) : editor}
 
         {isSummary && (
           <details className="settings-details">

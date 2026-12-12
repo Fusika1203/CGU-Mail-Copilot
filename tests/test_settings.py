@@ -287,6 +287,75 @@ def test_api_test_summary_needs_api_key():
         settings_router.CGU_API_KEY = old
 
 
+def test_api_write_prompt_with_fake_llm():
+    # The model wraps its answer in a fence and drops {{student_profile}}: both are repaired.
+    reply = "```text\nYou are CGU Mail Copilot. Today is {{today}}.\nScholarships are High.\n```"
+    calls = []
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
+
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    old = (settings_router.get_llm_client, settings_router.CGU_API_KEY)
+    settings_router.get_llm_client = lambda: fake_client
+    settings_router.CGU_API_KEY = "test-key"
+    try:
+        r = _client().post("/api/settings/write-prompt", json={"description": "PhD student, scholarships matter most."})
+        assert r.status_code == 200, r.text
+        prompt = r.json()["prompt"]
+        assert not prompt.startswith("```") and "```" not in prompt
+        assert prompt.startswith("You are CGU Mail Copilot.")
+        assert prompt.endswith("About the student:\n{{student_profile}}")
+        sent = calls[0]["messages"][0]["content"]
+        assert "PhD student, scholarships matter most." in sent
+        assert "PRIORITY CLASSIFICATION" in sent  # the sample prompt it rewrites
+        # The written prompt is still a valid setting.
+        AppSettings.model_validate({"prompts": {"summary_instructions": prompt}})
+    finally:
+        settings_router.get_llm_client, settings_router.CGU_API_KEY = old
+
+
+def test_clean_written_prompt_re_adds_today_before_profile():
+    # Without {{today}} the summary model cannot tell past deadlines from future ones.
+    cleaned = prompts.clean_written_prompt("You are CGU Mail Copilot.\nScholarships are High.")
+    assert "Today is {{today}}." in cleaned
+    assert cleaned.endswith("About the student:\n{{student_profile}}")
+    kept = "Today is {{today}}.\n{{student_profile}}"
+    assert prompts.clean_written_prompt(kept) == kept  # nothing added when both are present
+
+
+def test_api_write_prompt_rejects_a_reply_cut_off_by_the_token_budget():
+    # Reasoning tokens share the budget; a reply stopped at the limit must not pass as a full prompt.
+    cut = SimpleNamespace(message=SimpleNamespace(content="Step 1: scholarships are High.\nStep 2: if the"), finish_reason="length")
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            return SimpleNamespace(choices=[cut])
+
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    old = (settings_router.get_llm_client, settings_router.CGU_API_KEY)
+    settings_router.get_llm_client = lambda: fake_client
+    settings_router.CGU_API_KEY = "test-key"
+    try:
+        r = _client().post("/api/settings/write-prompt", json={"description": "PhD student, scholarships matter most."})
+        assert r.status_code == 502, r.text
+        assert "ran out of room" in r.json()["detail"]
+    finally:
+        settings_router.get_llm_client, settings_router.CGU_API_KEY = old
+
+
+def test_api_write_prompt_needs_api_key_and_a_description():
+    old = settings_router.CGU_API_KEY
+    settings_router.CGU_API_KEY = ""
+    try:
+        assert _client().post("/api/settings/write-prompt", json={"description": "x" * 40}).status_code == 400
+    finally:
+        settings_router.CGU_API_KEY = old
+    assert _client().post("/api/settings/write-prompt", json={"description": "short"}).status_code == 422
+
+
 # ── standalone runner (no pytest needed) ──────────────────────────────────────
 
 

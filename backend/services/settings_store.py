@@ -31,6 +31,7 @@ DigestRange = Literal["Today", "Last 3 days", "Last 7 days", "Last 30 days", "Al
 
 MAX_PROMPT_CHARS = 12000
 MAX_EXTRA_CHARS = 3000
+MAX_DESCRIPTION_CHARS = 1000
 MAX_LIST_ITEMS = 20
 MAX_ITEM_CHARS = 80
 
@@ -68,6 +69,8 @@ class StudentProfile(_Model):
 
 class PromptSettings(_Model):
     summary_instructions: str = Field(default=DEFAULT_SUMMARY_INSTRUCTIONS, max_length=MAX_PROMPT_CHARS)
+    # The student's own words that "Create prompt" turned into summary_instructions.
+    summary_description: str = Field(default="", max_length=MAX_DESCRIPTION_CHARS)
     ask_ai_extra: str = Field(default="", max_length=MAX_EXTRA_CHARS)
     digest_extra: str = Field(default="", max_length=MAX_EXTRA_CHARS)
 

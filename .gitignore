@@ -27,6 +27,7 @@ frontend/*.local
 frontend/logs/
 frontend/test_screenshots/
 frontend/screenshots/
+test_screenshots/
 frontend/*.log
 npm-debug.log*
 yarn-debug.log*
@@ -42,3 +43,10 @@ Thumbs.db
 # Impeccable local review captures and decision-page logs
 .impeccable/review/
 .impeccable/questions/
+
+# Course submission files
+Group Submssion due on 2026-12-04.pdf
+Mail_Copilot_Team06(1).pdf
+Mail_Copilot_Team06_Part2.pptx
+Annotated UI Sketch.pptx
+~$*

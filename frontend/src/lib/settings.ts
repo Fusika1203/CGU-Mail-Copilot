@@ -24,7 +24,7 @@ export interface StudentProfile {
 export interface AppSettings {
   version: number;
   profile: StudentProfile;
-  prompts: { summary_instructions: string; ask_ai_extra: string; digest_extra: string };
+  prompts: { summary_instructions: string; summary_description: string; ask_ai_extra: string; digest_extra: string };
   languages: { summary_language: ApiLanguage; answer_language: ApiLanguage };
   ask_ai: { top_k: number };
   digest: { default_range: DigestRangeApi; include_low_priority: boolean; cgu_only: boolean };
@@ -50,6 +50,7 @@ export interface PromptMeta {
   locked_output_contract: string;
   max_prompt_chars: number;
   max_extra_chars: number;
+  max_description_chars: number;
 }
 
 export interface SettingsEnvelope {
@@ -68,7 +69,7 @@ export const FALLBACK_SETTINGS: AppSettings = {
     international_student: true, lives_in_dorm: false,
     interests: [], priority_contacts: [], low_priority_topics: [], notes: '',
   },
-  prompts: { summary_instructions: '', ask_ai_extra: '', digest_extra: '' },
+  prompts: { summary_instructions: '', summary_description: '', ask_ai_extra: '', digest_extra: '' },
   languages: { summary_language: 'English', answer_language: 'English' },
   ask_ai: { top_k: 10 },
   digest: { default_range: 'Last 7 days', include_low_priority: true, cgu_only: false },
