@@ -34,6 +34,10 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped by Discard: clears the Write-my-prompt message about the old draft
+  const [resetCount, setResetCount] = useState(0);
+  // Save and Discard wait while the AI writes the prompt, so its reply cannot land on a reset draft
+  const [promptWriting, setPromptWriting] = useState(false);
 
   const saved = envelope?.settings ?? null;
   const dirty = !!draft && !!saved && !sameSettings(draft, saved);
@@ -143,11 +147,13 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
               onChange={profile => setDraft({ ...draft, profile })}
               onReset={() => setDraft({ ...draft, profile: defaults.profile })} />
           )}
-          {section === 'prompts' && (
+          {/* Stays mounted so a running "Write my prompt" call survives a section switch */}
+          <div hidden={section !== 'prompts'}>
             <PromptsSection draft={draft} defaults={defaults} meta={envelope.prompt_meta}
-              apiKeyConfigured={envelope.status.api_key_configured}
-              onChange={prompts => setDraft({ ...draft, prompts })} />
-          )}
+              apiKeyConfigured={envelope.status.api_key_configured} resetCount={resetCount}
+              onWritingChange={setPromptWriting}
+              onChange={patch => setDraft(d => d && { ...d, prompts: { ...d.prompts, ...patch } })} />
+          </div>
           {section === 'defaults' && (
             <DefaultsSection draft={draft}
               onChange={patch => setDraft({ ...draft, ...patch })}
@@ -169,8 +175,8 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
             : <span style={{ color: 'var(--ink-3)' }}>All changes saved.</span>)}
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-          <Button onClick={() => { setDraft(saved); setSaveState('idle'); }} disabled={!dirty || saveState === 'saving'}>Discard</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={!dirty || saveState === 'saving'}>
+          <Button onClick={() => { setDraft(saved); setSaveState('idle'); setResetCount(n => n + 1); }} disabled={!dirty || saveState === 'saving' || promptWriting}>Discard</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={!dirty || saveState === 'saving' || promptWriting}>
             <Save size={14} aria-hidden="true" /> Save changes
           </Button>
         </div>
