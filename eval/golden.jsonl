@@ -34,3 +34,19 @@
 {"qid": "u04", "lang": "zh", "question": "畢業典禮是哪一天？", "expected": [], "split": "test", "verified": false, "author": "draft"}
 {"qid": "u05", "lang": "en", "question": "How do I apply for a campus parking permit?", "expected": [], "split": "test", "verified": false, "author": "draft"}
 {"qid": "u05", "lang": "zh", "question": "校園停車證要怎麼申請？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q01", "lang": "th", "question": "ทุนนักศึกษาต่างชาติปิดรับสมัครวันไหน", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q02", "lang": "th", "question": "ลงทะเบียนเรียนเทอมหน้าได้ตอนไหน", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q03", "lang": "th", "question": "สมัครหอพักได้ถึงวันไหน", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q04", "lang": "th", "question": "ต้องยื่นขอสอบปริญญาโทภายในวันที่เท่าไหร่", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q05", "lang": "th", "question": "ต้องต่ออายุบัตร ARC ก่อนปิดเทอมหน้าหนาวไหม", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q06", "lang": "th", "question": "มีบรรยายเรื่อง Generative AI กับภาพทางการแพทย์ไหม", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q07", "lang": "th", "question": "งานแนะนำฝึกงานต่างประเทศจัดวันไหน", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q08", "lang": "th", "question": "ระบบบริการการศึกษาของมหาลัยจะปิดปรับปรุงเมื่อไหร่", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q09", "lang": "th", "question": "ต้องส่งรายชื่อกรรมการสอบป้องกันวิทยานิพนธ์เมื่อไหร่", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q10", "lang": "th", "question": "สมัครทุนต้องเตรียมเอกสารอะไรบ้าง", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q11", "lang": "th", "question": "วันที่ 15 ธ.ค. ต้องส่งอะไรบ้าง", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "u01", "lang": "th", "question": "ตรวจสุขภาพนักศึกษาใหม่วันไหน", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "u02", "lang": "th", "question": "ต้องจ่ายค่าเทอมเมื่อไหร่", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "u03", "lang": "th", "question": "รหัส wifi ห้องสมุดคืออะไร", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "u04", "lang": "th", "question": "งานรับปริญญาจัดวันไหน", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "u05", "lang": "th", "question": "ขอบัตรจอดรถในมหาลัยยังไง", "expected": [], "split": "test", "verified": false, "author": "draft"}
