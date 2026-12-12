@@ -1,7 +1,7 @@
 // Unit check for dueOf() and the inbox sort orders in src/lib/notice.ts. No app, no network: `node frontend/test_notice.mjs`
 // (Node 23.6+ strips the TypeScript types).
 import assert from 'node:assert/strict';
-import { dueOf, sortByDue, sortByNewest } from './src/lib/notice.ts';
+import { convertRoc, dueOf, sortByDue, sortByNewest } from './src/lib/notice.ts';
 
 const today = new Date(2026, 11, 11); // 2026-12-11
 const due = deadline => dueOf({ deadline, supersededBy: null, latestDeadline: null }, today)?.iso;
@@ -28,4 +28,12 @@ const order = sort => [...inbox].sort(sort).map(e => e.id);
 assert.deepEqual(order(sortByNewest), [3, 2, 4, 6, 1, 5]);
 // Dates ahead (then priority), undated, passed with the most recent first.
 assert.deepEqual(order((a, b) => sortByDue(a, b, today)), [5, 6, 4, 3, 2, 1]);
-console.log('test_notice: 6 passed');
+// convertRoc: ROC years get +1911; a 4-digit year is already Gregorian (it used to become 21937).
+assert.equal(convertRoc('115年12月15日'), '2026-12-15');
+assert.equal(convertRoc('民國115年12月15日'), '民國2026-12-15');
+assert.equal(convertRoc('繳費至115年12月15日止'), '繳費至2026-12-15止');
+assert.equal(convertRoc('2026年12月15日'), '2026-12-15');
+assert.equal(convertRoc('99年1月2日'), '2010-01-02');
+assert.equal(convertRoc('115 年 9 月 30 日'), '2026-09-30');
+assert.equal(dueOf({ deadline: '2026年12月15日', supersededBy: null, latestDeadline: null }, today)?.iso, '2026-12-15');
+console.log('test_notice: 7 passed');
