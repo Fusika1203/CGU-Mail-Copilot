@@ -12,6 +12,7 @@ import openpyxl
 from docx import Document
 from openai import OpenAI
 
+from backend.services.language_check import fix_language_slips
 from backend.services.llm_calls import create_chat_completion, is_transient_api_error
 from backend.services.prompts import build_summary_prompt, stamp_summary_language
 from backend.services.settings_store import load_settings
@@ -712,7 +713,27 @@ def summarize_email_and_attachments(email_context: str, attachment_context: str)
         diagnostics = describe_empty_completion(response)
         print(f"[summarize] Empty summary from {CGU_MODEL}. {diagnostics}")
         raise RuntimeError(f"LLM returned empty summary ({diagnostics})")
+    content = fix_language_slips(content, settings.languages.summary_language, _ask_for_language_fix)
     return stamp_summary_language(content, settings.languages.summary_language)
+
+
+# The fix rewrites at most four short fields, so it needs far less than a summary.
+LANGUAGE_FIX_MAX_COMPLETION_TOKENS = 4000
+
+
+def _ask_for_language_fix(prompt: str) -> str:
+    """One extra call when a reading-language field came back with Chinese in it."""
+    try:
+        response = create_chat_completion(
+            client,
+            model=CGU_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            max_completion_tokens=LANGUAGE_FIX_MAX_COMPLETION_TOKENS,
+        )
+        return response.choices[0].message.content or ""
+    except Exception as error:  # the summary is still usable without the fix
+        print(f"[summarize] Language fix skipped: {type(error).__name__}")
+        return ""
 
 
 def save_summary_to_markdown(item, summary: str) -> Path:

@@ -91,7 +91,9 @@ def _envelope(settings: AppSettings) -> dict:
         "prompt_meta": {
             "variables": [{"name": k, "description": v} for k, v in PROMPT_VARIABLES.items()],
             "locked_safety_rule": SUMMARY_SAFETY_RULE,
-            "locked_output_contract": SUMMARY_OUTPUT_CONTRACT,
+            "locked_output_contract": SUMMARY_OUTPUT_CONTRACT.replace(
+                "{{reading_language_terms}}", "(For some reading languages, a fixed list of words goes here.)"
+            ),
             "max_prompt_chars": MAX_PROMPT_CHARS,
             "max_extra_chars": MAX_EXTRA_CHARS,
             "max_description_chars": MAX_DESCRIPTION_CHARS,

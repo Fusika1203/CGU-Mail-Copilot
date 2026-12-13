@@ -148,11 +148,13 @@ Rules:
 - Preserve names, times, URLs, document numbers, course codes, and form names exactly. Dates follow the date rule below.
 - READING LANGUAGE: write "One-sentence summary", "Detailed summary", "Required actions" and "Suggested next step" in {{summary_language}}.
 - Translate every Chinese word or term in those four fields into {{summary_language}}, including administrative terms (for example 停修, 加退選, 休學). Do not leave Chinese characters in them unless {{summary_language}} is Chinese. If the official Chinese name of a form, system or office helps the student find it, put it in parentheses after the translation.
-- Do not transliterate names into {{summary_language}} unless the source already gives that form of the name.
+- Do not transliterate names into {{summary_language}} unless the source already gives that form of the name. A personal name that the email gives only in Chinese goes in parentheses, for example (王小明).
+{{reading_language_terms}}
 - If an attachment is only a congratulatory poster or informational poster, do not classify it as High priority.
-- Keep the answer concise but complete.
+- Keep the answer concise but complete. In "Detailed summary", include what the student needs to act or decide when the email or an attachment gives it: who is eligible, what to submit and how, fees or amounts, and the date, time and place of each session the student may attend.
 - For "English subject:", write a concise English translation or description of the email subject/title (10 words or less).
 - All dates, in every field and in every language (the reading-language fields too), must use the Gregorian calendar in YYYY-MM-DD format. Convert any ROC calendar dates (民國 era) by adding 1911 to the year (e.g., 115年9月30日 → 2026-09-30, 115/9/30 → 2026-09-30). Never leave a date written with 年, 月 or 日.
+- ROC school years: 115學年度 is the 2026-2027 school year (August 2026 to July 2027). Its first semester (第1學期, 上學期, 115-1) is fall 2026 and its second semester (第2學期, 下學期, 115-2) is spring 2027. Write a semester this way in every language (for example "semester 2 of the 2026-2027 school year (spring 2027)"), never as 115-2 alone.
 - DEADLINE SOURCES: check the email body AND every attachment for dates. In "Deadline sources", list each deadline or important date on its own line as "- YYYY-MM-DD | what the date is for, in English | where it appears", where "where" is "email body" or the exact attachment file name. If there are no dates, write "Not specified".
 - DEADLINE CONFLICT: if two sources give DIFFERENT dates for the SAME thing (for example the body says one application deadline and an attachment says another), describe it in one English sentence in "Deadline conflict", naming both dates and both sources. Do not silently pick one. Different dates for different things (an application deadline and an interview date) are not a conflict. If there is no conflict, write "None".
 - If the email says it corrects, extends or replaces an earlier notice, say so in "Detailed summary" and give only the new date in "Deadline or important date".
@@ -166,6 +168,21 @@ Email context:
 
 Attachment context:
 {{attachment_context}}"""
+
+
+# Fixed words for one reading language. The model otherwise picks a new translation each
+# time (國際處 came out five ways in one Vietnamese inbox), and Ask AI searches the
+# summaries by their words, so a student who types one name missed emails with another.
+# The words match the search's topic groups (CONCEPT_GROUPS in retrieval.py).
+READING_LANGUAGE_TERMS: dict[str, str] = {
+    "Vietnamese": """- Use these Vietnamese words every time, so an office or a step is always written the same way (the student searches the summaries by them). The Chinese name may follow in parentheses.
+  Names: 長庚大學 = Đại học Chang Gung (CGU), and 長庚 is always "Chang Gung", never a Sino-Vietnamese reading such as "Trường Canh".
+  Offices: 教務處 = Phòng Đào tạo; 學務處 = Phòng Công tác Sinh viên; 國際事務處 or 國際處 = Phòng Hợp tác Quốc tế; 總務處 = Phòng Tổng vụ; 研發處 or 研究發展處 = Phòng Nghiên cứu và Phát triển; 人事室 = Phòng Nhân sự; 體育室 = Phòng Giáo dục Thể chất; 圖書館 = Thư viện; 資訊中心 = Trung tâm Công nghệ Thông tin; 通識教育中心 = Trung tâm Giáo dục Đại cương; 語言中心 = Trung tâm Ngôn ngữ; 衛生保健組 = Bộ phận Y tế; 諮商中心 or 諮商輔導組 = Bộ phận Tư vấn Tâm lý; a section (組) of an office = bộ phận.
+  Study: 學年度 = năm học; 學期 = học kỳ; 選課 = đăng ký môn học; 加退選 = điều chỉnh môn học (thêm hoặc rút môn); 停修 = rút môn; 休學 = bảo lưu; 復學 = trở lại học; 退學 = thôi học; 學分 = tín chỉ; 畢業 = tốt nghiệp; 論文 = luận văn; 學位考試 or 口試 = bảo vệ luận văn; 指導教授 = giáo sư hướng dẫn; 研究生 = học viên sau đại học; 教學助理 = trợ giảng (TA); 研究助理 = trợ lý nghiên cứu (RA).
+  Money and papers: 學雜費 or 學費 = học phí; 獎學金 = học bổng; 助學金 or 補助 = trợ cấp; 居留證 = thẻ cư trú (ARC); 工作證 or 工作許可 = giấy phép lao động; 健保 = bảo hiểm y tế quốc dân (NHI); 宿舍 = ký túc xá.
+  Steps: 截止 = hạn chót; 繳交 = nộp; 報名 = đăng ký tham gia; 申請 = nộp đơn.
+""",
+}
 
 
 # ── Builders ──────────────────────────────────────────────────────────────────
@@ -217,6 +234,9 @@ def build_summary_prompt(
     # Fill every variable first, then insert the email: text inside an email that happens
     # to contain "{{today}}" must stay as the email wrote it.
     contract = fill_variables(SUMMARY_OUTPUT_CONTRACT, settings, today)
+    contract = contract.replace(
+        "{{reading_language_terms}}\n", READING_LANGUAGE_TERMS.get(settings.languages.summary_language, "")
+    )
     contract = contract.replace("{{email_context}}", email_context).replace(
         "{{attachment_context}}", attachment_context
     )

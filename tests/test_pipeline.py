@@ -1,5 +1,5 @@
 """Tests for the summary pipeline: reading attachments (PDF pages, .doc, .odt, .pptx), the size
-budget, and rate-limit retries.
+budget, rate-limit retries, and the fix for Chinese left in the reading-language fields.
 
 Runs WITHOUT pytest (``python tests/test_pipeline.py`` from the project root; it sets a dummy
 CGU_API_KEY when none is set, because email_processor needs one at import), and every check is
@@ -27,7 +27,10 @@ os.environ.setdefault("CGU_API_KEY", "dummy")
 import fitz  # noqa: E402
 
 import email_processor as ep  # noqa: E402
+from backend.deps import extract_field, replace_field  # noqa: E402
+from backend.services.language_check import fix_language_slips, han_slips  # noqa: E402
 from backend.services.llm_calls import create_chat_completion, is_transient_api_error, rate_limit_delay  # noqa: E402
+from backend.services.settings_store import AppSettings  # noqa: E402
 from utils import fold_compat_cjk  # noqa: E402
 
 LONG_TEXT = (
@@ -348,6 +351,93 @@ def test_other_errors_and_long_waits_are_not_retried():
         assert completions.calls == 2
     assert rate_limit_delay(ValueError("x"), 0) is None
     assert is_transient_api_error(_ApiError(429, "x")) and not is_transient_api_error(ValueError("x"))
+
+
+# ── Chinese left in the reading-language fields ─────────────────────────────
+
+SLIPPED = """Priority: Low
+Email type: event
+One-sentence summary: Phòng Đào tạo (教務處) tổ chức chuỗi buổi講座 trực tuyến từ 2026-09-23.
+Detailed summary: 示範大樓 6 樓於 2026-05-09 停水。
+Short English summary: An online seminar series starts on 2026-09-23.
+Required actions: No action required
+Required actions (English): No action required
+Deadline or important date: 2026-09-23
+Suggested next step: Liên hệ người phụ trách (王小明) nếu cần.
+Suggested next step (English): Contact the organizer if needed."""
+
+FIXED_REPLY = """One-sentence summary: Phòng Đào tạo (教務處) tổ chức chuỗi buổi nói chuyện chuyên đề trực tuyến từ 2026-09-23.
+Detailed summary: Tòa nhà Demo tầng 6 cúp nước ngày 2026-05-09."""
+
+
+def test_chinese_outside_parentheses_is_a_slip_only_for_other_languages():
+    assert han_slips(SLIPPED, "Vietnamese") == ["One-sentence summary", "Detailed summary"]
+    assert han_slips(SLIPPED, "Thai") == ["One-sentence summary", "Detailed summary"]
+    assert han_slips(SLIPPED, "Traditional Chinese") == [] and han_slips(SLIPPED, "Japanese") == []
+
+
+def test_slipped_fields_are_rewritten_and_the_rest_is_kept():
+    prompts_seen = []
+
+    def ask(prompt):
+        prompts_seen.append(prompt)
+        return FIXED_REPLY
+
+    fixed = fix_language_slips(SLIPPED, "Vietnamese", ask)
+    assert len(prompts_seen) == 1 and "written in Vietnamese" in prompts_seen[0]
+    assert "buổi講座" in prompts_seen[0] and "Suggested next step:" not in prompts_seen[0]
+    assert han_slips(fixed, "Vietnamese") == []
+    assert extract_field(fixed, "Detailed summary") == "Tòa nhà Demo tầng 6 cúp nước ngày 2026-05-09."
+    for field in ("Short English summary", "Required actions (English)", "Deadline or important date", "Suggested next step"):
+        assert extract_field(fixed, field) == extract_field(SLIPPED, field), field
+
+
+def test_a_bad_fix_changes_nothing_and_a_clean_summary_costs_no_call():
+    assert fix_language_slips(SLIPPED, "Vietnamese", lambda prompt: "") == SLIPPED
+    still_chinese = "One-sentence summary: 教務處講座\nDetailed summary: 示範大樓停水停水停水停水停水"
+    assert fix_language_slips(SLIPPED, "Vietnamese", lambda prompt: still_chinese) == SLIPPED
+
+    def never(prompt):
+        raise AssertionError("no call when nothing slipped")
+
+    clean = SLIPPED.replace("buổi講座", "buổi nói chuyện").replace("示範大樓 6 樓於 2026-05-09 停水。", "Cúp nước.")
+    assert fix_language_slips(clean, "Vietnamese", never) == clean
+
+
+def test_replace_field_keeps_bullets_and_the_next_label():
+    summary = "Required actions:\n- Nop don\n- Nop bang diem\nRequired actions (English):\n- Apply\n- Send a transcript"
+    out = replace_field(summary, "Required actions", "- Nộp đơn\n- Nộp bảng điểm")
+    assert out == "Required actions:\n- Nộp đơn\n- Nộp bảng điểm\nRequired actions (English):\n- Apply\n- Send a transcript"
+    assert replace_field(summary, "Deadline or important date", "2026-12-15") == summary
+
+
+class _ScriptedClient:
+    """A fake CGU AIR client that answers each call with the next scripted reply."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.prompts = []
+        self.chat = types.SimpleNamespace(completions=self)
+
+    def create(self, **kwargs):
+        self.prompts.append(kwargs["messages"][0]["content"])
+        content = self.replies.pop(0)
+        return types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(content=content), finish_reason="stop")])
+
+
+def test_summary_with_chinese_left_gets_one_fix_call():
+    saved = (ep.client, ep.load_settings)
+    for language, calls in (("Vietnamese", 2), ("Traditional Chinese", 1)):
+        fake = _ScriptedClient([SLIPPED, FIXED_REPLY])
+        ep.client = fake
+        ep.load_settings = lambda: AppSettings.model_validate({"languages": {"summary_language": language}})
+        try:
+            summary = ep.summarize_email_and_attachments("Email body", "No attachments.")
+        finally:
+            ep.client, ep.load_settings = saved
+        assert len(fake.prompts) == calls, (language, len(fake.prompts))
+        assert summary.splitlines()[0] == f"Summary language: {language}"
+        assert ("buổi講座" in summary) is (language == "Traditional Chinese")
 
 
 def _main():
