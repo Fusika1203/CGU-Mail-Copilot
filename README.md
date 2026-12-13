@@ -19,9 +19,15 @@ CGU Mail Copilot/
 └── CLAUDE.md            # Technical notes: architecture, summary format, conventions
 ```
 
+## Install
+
+**Windows:** double-click `setup.bat`. It checks for Python 3.11+ and Node.js 20.19+ (and offers to install them with `winget` if they are missing), creates `.venv`, installs the Python and frontend packages, and can start the app at the end. Run it again at any time: it only adds what is missing. After that, start the app with `start-mail-copilot.bat` and add your CGU AIR key in **Settings > Connection** (see below).
+
+To fetch real mail you also need classic Outlook on Windows (the new Outlook has no COM interface) or Apple Mail on a Mac.
+
 ## Quick start with demo data
 
-You do not need Outlook or real emails to see the UI.
+You do not need Outlook or real emails to see the UI. To install by hand (or on macOS and Linux):
 
 ```powershell
 # 1. Python environment

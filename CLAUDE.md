@@ -7,7 +7,8 @@ Stack: Python FastAPI backend, React 19 + TypeScript + Vite 8 + Tailwind 4 front
 ## Run
 
 ```powershell
-python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
+setup.bat                       # Windows one-click install: checks Python 3.11+ and Node 20.19+, .venv, pip, npm (/quiet skips questions)
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt   # or by hand
 python scripts/seed_demo_db.py  # 12 simulated emails into data/emails.db
 uvicorn backend.main:app --port 8001 --reload
 cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to :8001
