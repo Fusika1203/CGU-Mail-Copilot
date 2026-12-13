@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { RefreshCw, CheckCircle2, XCircle, ExternalLink, KeyRound, Loader2 } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, ExternalLink, KeyRound, Loader2, ShieldCheck, Pencil, Trash2 } from 'lucide-react';
 import { readError, type SettingsStatus } from '../../lib/settings';
 import { Button, Card } from './ui';
 import { C } from './theme';
@@ -67,28 +67,41 @@ function ApiKeyField({ configured, onChanged }: { configured: boolean; onChanged
   };
 
   const noteColor = note?.tone === 'ok' ? C.success : note?.tone === 'warn' ? C.warn : C.danger;
+  // A status line first, in the same style as the other rows ("Available via Outlook").
+  const status = !configured ? 'Not added yet' : editing ? 'Paste a new key to replace the saved one' : 'Saved on this computer';
   return (
     <>
+      <div>{status}</div>
       {showForm ? (
-        <form onSubmit={e => void save(e)} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <form onSubmit={e => void save(e)} className="settings-keyrow" style={{ marginTop: 8 }}>
           <label htmlFor="cgu-api-key" className="sr-only">CGU AIR API key</label>
           <input id="cgu-api-key" type="password" className="settings-input" value={key} onChange={e => setKey(e.target.value)}
             placeholder="Paste your key (sk-mercury-…)" autoComplete="off" spellCheck={false} disabled={busy !== null}
-            style={{ flex: '1 1 260px', maxWidth: 420, fontFamily: 'ui-monospace, Consolas, monospace' }} />
+            style={{ fontFamily: 'ui-monospace, Consolas, monospace' }} />
           <Button variant="primary" type="submit" disabled={busy !== null || key.trim().length === 0}>
             {busy === 'save' ? <Loader2 size={14} className="settings-spin" aria-hidden="true" /> : <KeyRound size={14} aria-hidden="true" />}
             {busy === 'save' ? 'Checking…' : 'Save key'}
           </Button>
-          {configured && <Button variant="ghost" onClick={() => { setEditing(false); setKey(''); setNote(null); }} disabled={busy !== null}>Cancel</Button>}
+          {configured && <Button variant="secondary" onClick={() => { setEditing(false); setKey(''); setNote(null); }} disabled={busy !== null}>Cancel</Button>}
         </form>
       ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <span style={{ marginRight: 4 }}>Saved on this computer</span>
-          <Button variant="secondary" onClick={() => void check()} disabled={busy !== null}>
-            {busy === 'check' && <Loader2 size={14} className="settings-spin" aria-hidden="true" />} Check key
-          </Button>
-          <Button variant="ghost" onClick={() => { setEditing(true); setNote(null); }} disabled={busy !== null}>Replace</Button>
-          <Button variant="ghost" onClick={() => void remove()} disabled={busy !== null}>Remove</Button>
+        <div className="settings-keyrow" style={{ marginTop: 8 }}>
+          {/* Dots only: the browser never receives any part of the key. */}
+          <div className="settings-keybox">
+            <KeyRound size={15} aria-hidden="true" />
+            <span className="settings-keybox-dots" aria-label="Key hidden">••••••••••••••••</span>
+          </div>
+          <div className="settings-btn-group" role="group" aria-label="CGU AIR key actions">
+            <Button variant="secondary" onClick={() => void check()} disabled={busy !== null}>
+              {busy === 'check' ? <Loader2 size={14} className="settings-spin" aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />} Check
+            </Button>
+            <Button variant="secondary" onClick={() => { setEditing(true); setNote(null); }} disabled={busy !== null}>
+              <Pencil size={14} aria-hidden="true" /> Replace
+            </Button>
+            <Button variant="secondary" className="settings-btn-danger" onClick={() => void remove()} disabled={busy !== null}>
+              {busy === 'remove' ? <Loader2 size={14} className="settings-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />} Remove
+            </Button>
+          </div>
         </div>
       )}
       {note && <p role={note.tone === 'bad' ? 'alert' : 'status'} style={{ fontSize: 12, color: noteColor, marginTop: 6, lineHeight: 1.5 }}>{note.text}</p>}

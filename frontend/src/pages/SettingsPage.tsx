@@ -218,6 +218,18 @@ function SettingsStyles() {
       .settings-btn-secondary:hover:not(:disabled) { background: ${C.subtle}; }
       .settings-btn-ghost { background: transparent; color: ${C.accentDark}; border: 1px solid transparent; padding: 0 10px; }
       .settings-btn-ghost:hover:not(:disabled) { background: ${C.accentSoft}; }
+      /* CGU AIR key: the saved key and the input share one shape, actions sit in one joined group */
+      .settings-keyrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .settings-keyrow > .settings-input, .settings-keybox { flex: 1 1 240px; max-width: 400px; }
+      .settings-keybox { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 11px; border: 1px solid ${C.inputBorder}; border-radius: var(--r-control); background: ${C.subtle}; color: ${C.muted}; }
+      .settings-keybox-dots { font-family: ui-monospace, Consolas, monospace; letter-spacing: 2px; color: ${C.text}; }
+      .settings-btn-group { display: inline-flex; }
+      .settings-btn-group .settings-btn { border-radius: 0; }
+      .settings-btn-group .settings-btn + .settings-btn { margin-left: -1px; }
+      .settings-btn-group .settings-btn:first-child { border-radius: var(--r-control) 0 0 var(--r-control); }
+      .settings-btn-group .settings-btn:last-child { border-radius: 0 var(--r-control) var(--r-control) 0; }
+      .settings-btn-group .settings-btn:focus-visible { position: relative; z-index: 1; }
+      .settings-btn-danger { color: ${C.danger}; }
       .settings-btn:focus-visible, .settings-nav-btn:focus-visible, .settings-segment:focus-visible, .settings-var:focus-visible, .settings-switch:focus-visible, .settings-chip-x:focus-visible, .settings-details summary:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
       .settings-segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--surface-3); border-radius: 7px; margin-bottom: 16px; }
       .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: none; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; }
