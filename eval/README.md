@@ -50,4 +50,5 @@ One JSON object per line:
 ## Status on 11 December 2026
 
 - `golden.jsonl` holds a starter set of 16 base questions (11 answerable, 5 unanswerable) in English and Chinese on the demo emails, drafted by an AI agent. All lines are `verified: false` until checked: zh by HengB, en and vi by Fusika, th by Por.
+- 13 December: 16 Vietnamese (vi) lines added as drafts, one per base question, `verified: false` until Fusika checks them. On the code of `main` they score hit@5 11/11 and no match 0/5 (7 emails per question); on `fix/vietnamese-search` 11/11 and 4/5 (1.9 per question).
 - `date_formats.jsonl` holds 25 formats; `check_dates.py` finds 11 correct on `a3d860c`. The misses are the test list for RET-2.

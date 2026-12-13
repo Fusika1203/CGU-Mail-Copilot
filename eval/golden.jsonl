@@ -50,3 +50,19 @@
 {"qid": "u03", "lang": "th", "question": "รหัส wifi ห้องสมุดคืออะไร", "expected": [], "split": "test", "verified": true, "author": "Por"}
 {"qid": "u04", "lang": "th", "question": "งานรับปริญญาจัดวันไหน", "expected": [], "split": "test", "verified": true, "author": "Por"}
 {"qid": "u05", "lang": "th", "question": "ขอบัตรจอดรถในมหาลัยยังไง", "expected": [], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q01", "lang": "vi", "question": "Học bổng cho sinh viên quốc tế hết hạn nộp hồ sơ ngày nào?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q02", "lang": "vi", "question": "Khi nào được đăng ký môn cho học kỳ sau?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q03", "lang": "vi", "question": "Hạn đăng ký ký túc xá là khi nào?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q04", "lang": "vi", "question": "Hạn nộp đơn xin bảo vệ luận văn thạc sĩ là ngày nào?", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q05", "lang": "vi", "question": "Có cần gia hạn thẻ cư trú ARC trước kỳ nghỉ đông không?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "q06", "lang": "vi", "question": "Có buổi nói chuyện nào về AI tạo sinh trong hình ảnh y khoa không?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q07", "lang": "vi", "question": "Buổi giới thiệu thực tập ở nước ngoài diễn ra khi nào?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q08", "lang": "vi", "question": "Hệ thống hành chính của trường khi nào tạm ngừng để bảo trì?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q09", "lang": "vi", "question": "Khi nào phải nộp danh sách hội đồng bảo vệ luận văn?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q10", "lang": "vi", "question": "Nộp hồ sơ học bổng cần chuẩn bị những giấy tờ gì?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q11", "lang": "vi", "question": "Ngày 15/12 phải nộp những gì?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "u01", "lang": "vi", "question": "Khám sức khỏe cho tân sinh viên vào ngày nào?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "u02", "lang": "vi", "question": "Khi nào phải đóng học phí?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "u03", "lang": "vi", "question": "Mật khẩu wifi thư viện là gì?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "u04", "lang": "vi", "question": "Lễ tốt nghiệp tổ chức vào ngày nào?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "u05", "lang": "vi", "question": "Làm sao để xin thẻ gửi xe trong trường?", "expected": [], "split": "test", "verified": false, "author": "draft"}
