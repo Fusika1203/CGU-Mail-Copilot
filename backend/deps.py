@@ -105,6 +105,14 @@ def extract_field(summary: str, field: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def replace_field(summary: str, field: str, value: str) -> str:
+    """Return the summary with one field's text replaced; unchanged when the field is missing."""
+    m = _summary_field_pattern(field).search(summary or "")
+    if not m:
+        return summary
+    return summary[:m.start(1)] + value.strip() + summary[m.end(1):]
+
+
 def summary_language(summary: str) -> str:
     """Language of the student-facing fields: stamped on new summaries, Vietnamese on legacy ones."""
     stamped = extract_field(summary, "Summary language")

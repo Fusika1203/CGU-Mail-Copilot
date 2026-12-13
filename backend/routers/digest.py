@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from backend.deps import CGU_MODEL, DB_PATH, db_connection, db_rows_to_summaries, get_llm_client
 from backend.schemas import DigestRequest, DigestResponse
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
+from backend.services.llm_calls import create_chat_completion
 from backend.services.prompts import build_extra_block, profile_block
 from backend.services.settings_store import load_settings
 
@@ -91,8 +92,9 @@ NO_ACTION = {
     "ไม่ต้องดำเนินการ", "ไม่ต้องดำเนินการใดๆ", "ไม่จำเป็นต้องดำเนินการ",
 }
 # The model also writes "nothing to do" as a sentence ("No required action. Registration is
-# optional.", "Optional: register ..."). Mirror of NO_ACTION_START in frontend/src/lib/notice.ts.
-NO_ACTION_START = re.compile(r"^(no (required )?actions?\b|none\b|n/a\b|not specified\b|optional\b)", re.IGNORECASE)
+# optional.", "No mandatory action; if interested, ...", "Optional: register ..."). Mirror of
+# NO_ACTION_START in frontend/src/lib/notice.ts.
+NO_ACTION_START = re.compile(r"^(no (required |mandatory )?actions?\b|none\b|n/a\b|not specified\b|optional\b)", re.IGNORECASE)
 
 
 def _needs_action(e: dict) -> bool:
@@ -323,7 +325,9 @@ def generate_digest(req: DigestRequest):
         )
 
     try:
-        resp = client.chat.completions.create(
+        resp = create_chat_completion(
+            client,
+            max_wait=30,
             model=CGU_MODEL,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=DIGEST_MAX_TOKENS,

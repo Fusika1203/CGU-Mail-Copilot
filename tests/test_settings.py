@@ -132,6 +132,19 @@ def test_summary_prompt_uses_the_reading_language_setting():
     assert "{{summary_language}}" not in p
 
 
+def test_reading_language_terms_reach_only_their_language():
+    for lang, wanted in (("Vietnamese", True), ("English", False), ("Thai", False)):
+        s = AppSettings.model_validate({"languages": {"summary_language": lang}})
+        p = prompts.build_summary_prompt(s, "E", "A")
+        assert ("國際事務處 or 國際處 = Phòng Hợp tác Quốc tế" in p) is wanted, lang
+        assert "{{reading_language_terms}}" not in p
+        assert "115學年度 is the 2026-2027 school year" in p  # the school-year rule is for every language
+    # Settings shows the locked part with a note instead of the raw placeholder.
+    with _TempSettings():
+        contract = _client().get("/api/settings").json()["prompt_meta"]["locked_output_contract"]
+    assert "{{reading_language_terms}}" not in contract and "a fixed list of words" in contract
+
+
 def test_stamp_summary_language_replaces_any_existing_line():
     raw = "Summary language: French\nPriority: Low\nOne-sentence summary: Xin chao"
     stamped = prompts.stamp_summary_language(raw, "Vietnamese")
