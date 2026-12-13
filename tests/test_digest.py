@@ -98,6 +98,7 @@ def test_needs_action_tolerates_model_wording():
     no_action = [
         "No action required", "No action required.", "No required action. Registration is optional.",
         "No action required because the scholarship is for R.O.C. students.",
+        "No mandatory action is required; registration is optional.",
         "Optional: register at https://forms.example.com if interested.", "None", "",
     ]
     for text in no_action:

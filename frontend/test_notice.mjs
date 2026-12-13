@@ -1,7 +1,7 @@
 // Unit check for dueOf() and the inbox sort orders in src/lib/notice.ts. No app, no network: `node frontend/test_notice.mjs`
 // (Node 23.6+ strips the TypeScript types).
 import assert from 'node:assert/strict';
-import { convertRoc, dueOf, sortByDue, sortByNewest } from './src/lib/notice.ts';
+import { convertRoc, dueOf, requiresAction, sortByDue, sortByNewest } from './src/lib/notice.ts';
 
 const today = new Date(2026, 11, 11); // 2026-12-11
 const due = deadline => dueOf({ deadline, supersededBy: null, latestDeadline: null }, today)?.iso;
@@ -36,4 +36,9 @@ assert.equal(convertRoc('2026年12月15日'), '2026-12-15');
 assert.equal(convertRoc('99年1月2日'), '2010-01-02');
 assert.equal(convertRoc('115 年 9 月 30 日'), '2026-09-30');
 assert.equal(dueOf({ deadline: '2026年12月15日', supersededBy: null, latestDeadline: null }, today)?.iso, '2026-12-15');
-console.log('test_notice: 7 passed');
+// The to-do check reads the English copy and accepts the model's ways of saying "nothing to do".
+const todo = requiredActionsEN => requiresAction({ requiredActions: 'Không có hành động bắt buộc.', requiredActionsEN });
+assert.equal(todo('No mandatory action is required; registration is optional.'), false);
+assert.equal(todo('No required action. Registration is optional.'), false);
+assert.equal(todo('Submit the form by 2026-12-14.'), true);
+console.log('test_notice: 8 passed');

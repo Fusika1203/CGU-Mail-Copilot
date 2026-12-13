@@ -91,8 +91,9 @@ NO_ACTION = {
     "ไม่ต้องดำเนินการ", "ไม่ต้องดำเนินการใดๆ", "ไม่จำเป็นต้องดำเนินการ",
 }
 # The model also writes "nothing to do" as a sentence ("No required action. Registration is
-# optional.", "Optional: register ..."). Mirror of NO_ACTION_START in frontend/src/lib/notice.ts.
-NO_ACTION_START = re.compile(r"^(no (required )?actions?\b|none\b|n/a\b|not specified\b|optional\b)", re.IGNORECASE)
+# optional.", "No mandatory action; if interested, ...", "Optional: register ..."). Mirror of
+# NO_ACTION_START in frontend/src/lib/notice.ts.
+NO_ACTION_START = re.compile(r"^(no (required |mandatory )?actions?\b|none\b|n/a\b|not specified\b|optional\b)", re.IGNORECASE)
 
 
 def _needs_action(e: dict) -> bool:
