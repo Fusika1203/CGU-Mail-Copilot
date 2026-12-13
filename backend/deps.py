@@ -38,14 +38,19 @@ def db_connection(path: Path | None = None):
     finally:
         conn.close()
 
-CGU_API_KEY  = os.getenv("CGU_API_KEY", "")
-CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/cgullmapi/v1")
+CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
 CGU_MODEL         = os.getenv("CGU_MODEL", "gpt-5.6-luna")
 CGU_VISION_MODEL  = os.getenv("CGU_VISION_MODEL", "gpt-5.6-luna")
 
 
-def get_llm_client():
-    """Return an OpenAI-compatible client pointed at CGU AIR."""
+def cgu_api_key() -> str:
+    """The CGU AIR key, read on every call so a key saved in Settings works without a restart."""
+    return os.getenv("CGU_API_KEY", "")
+
+
+def get_llm_client(api_key: str | None = None):
+    """Return an OpenAI-compatible client pointed at CGU AIR (with the saved key unless one is given)."""
+    key = cgu_api_key() if api_key is None else api_key
     import httpx
     import warnings
     from openai import OpenAI
@@ -53,9 +58,9 @@ def get_llm_client():
     verify_ssl = os.getenv("CGU_VERIFY_SSL", "true").lower() != "false"
     if not verify_ssl:
         warnings.filterwarnings("ignore", message="Unverified HTTPS request")
-        return OpenAI(api_key=CGU_API_KEY, base_url=CGU_BASE_URL,
+        return OpenAI(api_key=key, base_url=CGU_BASE_URL,
                       http_client=httpx.Client(verify=False))
-    return OpenAI(api_key=CGU_API_KEY, base_url=CGU_BASE_URL)
+    return OpenAI(api_key=key, base_url=CGU_BASE_URL)
 
 
 # ── Summary field parser ──────────────────────────────────────────────────────

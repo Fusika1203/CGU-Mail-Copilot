@@ -1,18 +1,21 @@
-"""/api/settings — read and save user settings, preview prompts, write and test the summary prompt."""
+"""/api/settings — read and save user settings, the CGU AIR key, preview prompts, write and test the summary prompt."""
 from __future__ import annotations
 
 import importlib.util
 import logging
+import os
+import re
 import sqlite3
 import sys
 import time
+from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.deps import (
-    CGU_API_KEY, CGU_BASE_URL, CGU_MODEL, CGU_VISION_MODEL, DB_PATH, PROJECT_DIR,
-    SUMMARY_LABELS, db_connection, extract_field, get_llm_client,
+    CGU_BASE_URL, CGU_MODEL, CGU_VISION_MODEL, DB_PATH, PROJECT_DIR,
+    SUMMARY_LABELS, cgu_api_key, db_connection, extract_field, get_llm_client,
 )
 from backend.services.prompts import (
     PROMPT_VARIABLES, SUMMARY_OUTPUT_CONTRACT, SUMMARY_SAFETY_RULE,
@@ -23,6 +26,7 @@ from backend.services.settings_store import (
     MAX_DESCRIPTION_CHARS, MAX_EXTRA_CHARS, MAX_PROMPT_CHARS, SETTINGS_PATH, AppSettings,
     default_settings, load_settings, save_settings,
 )
+from utils import write_env_value
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 logger = logging.getLogger("cgu.settings")
@@ -40,6 +44,10 @@ class PreviewRequest(BaseModel):
 class TestSummaryRequest(BaseModel):
     settings: AppSettings
     email_text: str = Field(min_length=20, max_length=15000)
+
+
+class ApiKeyRequest(BaseModel):
+    api_key: str = Field(min_length=1, max_length=300)
 
 
 class WritePromptRequest(BaseModel):
@@ -66,7 +74,7 @@ def _display_path(path) -> str:
 def _status() -> dict:
     """Read-only facts a teammate needs when the app misbehaves. Never includes the key."""
     return {
-        "api_key_configured": bool(CGU_API_KEY),
+        "api_key_configured": bool(cgu_api_key()),
         "base_url": CGU_BASE_URL,
         "text_model": CGU_MODEL,
         "vision_model": CGU_VISION_MODEL,
@@ -109,6 +117,92 @@ def put_settings(settings: AppSettings):
     save_settings(settings)
     logger.info("settings_saved")
     return _envelope(settings)
+
+
+# ── CGU AIR key: saved to .env on this computer, never sent back to the browser ──
+
+ENV_PATH = PROJECT_DIR / ".env"
+ENV_TEMPLATE = PROJECT_DIR / ".env.example"
+# Mercury API keys look like "sk-mercury-…": letters, digits, dots, dashes, underscores.
+# Anything else is refused, so a pasted value can never add a second line to .env.
+API_KEY_PATTERN = re.compile(r"[A-Za-z0-9._-]{16,200}")
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+KEY_REJECTED = "CGU AIR did not accept this key. Copy it again from the Mercury API page (Copy the key) and paste it here."
+
+
+def _require_local(request: Request) -> None:
+    """Only the app on this computer may change the key: the Host check stops DNS rebinding,
+    the Origin check stops other websites open in the same browser."""
+    origin = request.headers.get("origin")
+    if (request.url.hostname or "").lower() not in LOCAL_HOSTS or (
+        origin and (urlsplit(origin).hostname or "").lower() not in LOCAL_HOSTS
+    ):
+        raise HTTPException(status_code=403, detail="Only the app on this computer can change the CGU AIR key.")
+
+
+def _check_key(api_key: str) -> str | None:
+    """Ask CGU AIR for its model list with this key: no AI call, nothing is summarized.
+
+    Raises 400 when CGU AIR refuses the key. Returns a warning when the check could not
+    finish (no network) or the configured model is missing from the list, else None.
+    """
+    from openai import AuthenticationError, PermissionDeniedError
+
+    try:
+        models = {m.id for m in get_llm_client(api_key).with_options(timeout=20, max_retries=0).models.list()}
+    except (AuthenticationError, PermissionDeniedError) as exc:
+        logger.info("api_key_rejected")
+        raise HTTPException(status_code=400, detail=KEY_REJECTED) from exc
+    except Exception as exc:  # network, SSL, timeout: the key may still be fine
+        logger.warning("api_key_check_failed: %s", type(exc).__name__)
+        return "Could not reach CGU AIR to check the key. Check your connection and use Check key later."
+    if CGU_MODEL not in models:
+        return f"This key works, but it cannot use the model {CGU_MODEL}. Summaries and Ask AI will fail until the model is available."
+    return None
+
+
+def _use_key(api_key: str) -> None:
+    """Make the key live in this process without a restart."""
+    if api_key:
+        os.environ["CGU_API_KEY"] = api_key
+    else:
+        os.environ.pop("CGU_API_KEY", None)
+    processor = sys.modules.get("email_processor")  # only loaded once a fetch has run
+    if processor is not None and api_key:
+        processor.set_api_key(api_key)
+
+
+@router.put("/api-key")
+def save_api_key(req: ApiKeyRequest, request: Request):
+    """Check the key with CGU AIR, then save it to .env. The key is never returned."""
+    _require_local(request)
+    api_key = req.api_key.strip()
+    if not API_KEY_PATTERN.fullmatch(api_key):
+        raise HTTPException(status_code=400, detail="That does not look like a CGU AIR key. On the Mercury API page, click Copy the key and paste it here.")
+    warning = _check_key(api_key)
+    write_env_value(ENV_PATH, "CGU_API_KEY", api_key, template=ENV_TEMPLATE)
+    _use_key(api_key)
+    logger.info("api_key_saved")
+    return {"warning": warning, "status": _status()}
+
+
+@router.post("/api-key/check")
+def check_api_key(request: Request):
+    """Check the saved key again (no AI call)."""
+    _require_local(request)
+    if not cgu_api_key():
+        raise HTTPException(status_code=400, detail="No CGU AIR key yet. Add it in Settings > Connection.")
+    return {"warning": _check_key(cgu_api_key())}
+
+
+@router.delete("/api-key")
+def remove_api_key(request: Request):
+    """Remove the key from .env and from this process."""
+    _require_local(request)
+    write_env_value(ENV_PATH, "CGU_API_KEY", "", template=ENV_TEMPLATE)
+    _use_key("")
+    logger.info("api_key_removed")
+    return {"status": _status()}
 
 
 @router.post("/preview")
@@ -161,8 +255,8 @@ def write_prompt(req: WritePromptRequest):
 
     Returns the prompt only; it reaches settings.json when the student saves.
     """
-    if not CGU_API_KEY:
-        raise HTTPException(status_code=400, detail="CGU_API_KEY is not set in .env, so the AI cannot write a prompt.")
+    if not cgu_api_key():
+        raise HTTPException(status_code=400, detail="No CGU AIR key yet. Add it in Settings > Connection.")
     started = time.perf_counter()
     prompt = clean_written_prompt(_ask_cgu_air(build_prompt_writer_request(req.description), "settings_write_prompt_error", reject_truncated=True))
     if not prompt:
@@ -175,8 +269,8 @@ def write_prompt(req: WritePromptRequest):
 @router.post("/test-summary")
 def test_summary(req: TestSummaryRequest):
     """Run the summary prompt (unsaved settings) on pasted notice text. Uses CGU AIR quota."""
-    if not CGU_API_KEY:
-        raise HTTPException(status_code=400, detail="CGU_API_KEY is not set in .env, so the prompt cannot be tested.")
+    if not cgu_api_key():
+        raise HTTPException(status_code=400, detail="No CGU AIR key yet. Add it in Settings > Connection.")
 
     email_context = (
         "Email metadata:\n"

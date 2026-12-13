@@ -29,7 +29,9 @@ interface SettingsPageProps {
 }
 
 export default function SettingsPage({ envelope, loadError, onSave, onReload, themePref, onThemeChange }: SettingsPageProps) {
-  const [section, setSection] = useState<Section>('profile');
+  // Opens on Connection until a CGU AIR key is saved, so a new student starts with the one required step.
+  const [pickedSection, setSection] = useState<Section | null>(null);
+  const section: Section = pickedSection ?? (envelope && !envelope.status.api_key_configured ? 'connection' : 'profile');
   const [draft, setDraft] = useState<AppSettings | null>(envelope?.settings ?? null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
@@ -160,7 +162,7 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
               onReset={() => setDraft({ ...draft, languages: defaults.languages, ask_ai: defaults.ask_ai, digest: defaults.digest, fetch: defaults.fetch })} />
           )}
           {section === 'connection' && (
-            <ConnectionSection status={envelope.status} refreshing={refreshing} onRefresh={() => void refresh()} />
+            <ConnectionSection status={envelope.status} refreshing={refreshing} onRefresh={refresh} />
           )}
         </div>
       </div>

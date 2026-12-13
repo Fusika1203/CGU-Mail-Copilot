@@ -13,7 +13,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from backend.deps import CGU_API_KEY, PROJECT_DIR
+from backend.deps import PROJECT_DIR, cgu_api_key
 from backend.schemas import FetchRequest
 from backend.services.settings_store import load_settings
 
@@ -218,8 +218,8 @@ def resummarize_email(message_uid: str) -> str:
 
     Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary.
     """
-    if not CGU_API_KEY:
-        raise HTTPException(status_code=503, detail="CGU_API_KEY is not set. Add it in .env and restart the backend.")
+    if not cgu_api_key():
+        raise HTTPException(status_code=503, detail="No CGU AIR key yet. Add it in Settings > Connection.")
     if not _FETCH_LOCK.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="A fetch is running. Try again when it finishes.")
     on_windows = sys.platform == "win32"
@@ -280,7 +280,7 @@ async def auto_fetch_loop() -> None:
         await asyncio.sleep(AUTO_FETCH_CHECK_SECONDS)
         try:
             fetch_settings = load_settings().fetch
-            if not fetch_settings.auto_fetch or not CGU_API_KEY:
+            if not fetch_settings.auto_fetch or not cgu_api_key():
                 continue
             now = time.monotonic()
             if last_started is not None and now - last_started < fetch_settings.auto_interval_minutes * 60:

@@ -147,7 +147,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
               {apiKeyConfigured ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
               <span>
                 <strong>{apiKeyConfigured === false ? 'CGU AIR key is missing' : 'CGU AIR key is set'}</strong>
-                {apiKeyConfigured === false && <small>Add <code>CGU_API_KEY</code> to the <code>.env</code> file, then restart the backend.</small>}
+                {apiKeyConfigured === false && <small>Add your key in Settings &gt; Connection. It takes a minute and no restart.</small>}
               </span>
             </li>
           </ul>

@@ -256,9 +256,9 @@ def test_api_test_summary_with_fake_llm():
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    old = (settings_router.get_llm_client, settings_router.CGU_API_KEY)
+    old = (settings_router.get_llm_client, settings_router.cgu_api_key)
     settings_router.get_llm_client = lambda: fake_client
-    settings_router.CGU_API_KEY = "test-key"
+    settings_router.cgu_api_key = lambda: "test-key"
     try:
         c = _client()
         r = c.post("/api/settings/test-summary", json={
@@ -272,19 +272,19 @@ def test_api_test_summary_with_fake_llm():
         assert body["fields"]["Summary language"] == "English"  # stamped by the app
         assert "獎學金申請" in calls[0]["messages"][0]["content"]
     finally:
-        settings_router.get_llm_client, settings_router.CGU_API_KEY = old
+        settings_router.get_llm_client, settings_router.cgu_api_key = old
 
 
 def test_api_test_summary_needs_api_key():
-    old = settings_router.CGU_API_KEY
-    settings_router.CGU_API_KEY = ""
+    old = settings_router.cgu_api_key
+    settings_router.cgu_api_key = lambda: ""
     try:
         r = _client().post("/api/settings/test-summary", json={
             "settings": AppSettings().model_dump(), "email_text": "x" * 40,
         })
         assert r.status_code == 400
     finally:
-        settings_router.CGU_API_KEY = old
+        settings_router.cgu_api_key = old
 
 
 def test_api_write_prompt_with_fake_llm():
@@ -298,9 +298,9 @@ def test_api_write_prompt_with_fake_llm():
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    old = (settings_router.get_llm_client, settings_router.CGU_API_KEY)
+    old = (settings_router.get_llm_client, settings_router.cgu_api_key)
     settings_router.get_llm_client = lambda: fake_client
-    settings_router.CGU_API_KEY = "test-key"
+    settings_router.cgu_api_key = lambda: "test-key"
     try:
         r = _client().post("/api/settings/write-prompt", json={"description": "PhD student, scholarships matter most."})
         assert r.status_code == 200, r.text
@@ -314,7 +314,7 @@ def test_api_write_prompt_with_fake_llm():
         # The written prompt is still a valid setting.
         AppSettings.model_validate({"prompts": {"summary_instructions": prompt}})
     finally:
-        settings_router.get_llm_client, settings_router.CGU_API_KEY = old
+        settings_router.get_llm_client, settings_router.cgu_api_key = old
 
 
 def test_clean_written_prompt_re_adds_today_before_profile():
@@ -335,24 +335,24 @@ def test_api_write_prompt_rejects_a_reply_cut_off_by_the_token_budget():
             return SimpleNamespace(choices=[cut])
 
     fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    old = (settings_router.get_llm_client, settings_router.CGU_API_KEY)
+    old = (settings_router.get_llm_client, settings_router.cgu_api_key)
     settings_router.get_llm_client = lambda: fake_client
-    settings_router.CGU_API_KEY = "test-key"
+    settings_router.cgu_api_key = lambda: "test-key"
     try:
         r = _client().post("/api/settings/write-prompt", json={"description": "PhD student, scholarships matter most."})
         assert r.status_code == 502, r.text
         assert "ran out of room" in r.json()["detail"]
     finally:
-        settings_router.get_llm_client, settings_router.CGU_API_KEY = old
+        settings_router.get_llm_client, settings_router.cgu_api_key = old
 
 
 def test_api_write_prompt_needs_api_key_and_a_description():
-    old = settings_router.CGU_API_KEY
-    settings_router.CGU_API_KEY = ""
+    old = settings_router.cgu_api_key
+    settings_router.cgu_api_key = lambda: ""
     try:
         assert _client().post("/api/settings/write-prompt", json={"description": "x" * 40}).status_code == 400
     finally:
-        settings_router.CGU_API_KEY = old
+        settings_router.cgu_api_key = old
     assert _client().post("/api/settings/write-prompt", json={"description": "short"}).status_code == 422
 
 
@@ -380,6 +380,133 @@ def test_load_env_file_skips_blank_values():
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+
+# ── CGU AIR key saved from Settings > Connection ─────────────────────────────
+
+def test_write_env_value_keeps_other_lines():
+    from utils import write_env_value
+    with tempfile.TemporaryDirectory() as d:
+        env, template = Path(d) / ".env", Path(d) / ".env.example"
+        template.write_text("# comment\nCGU_API_KEY=\nCGU_MODEL=m1\n", encoding="utf-8")
+        write_env_value(env, "CGU_API_KEY", "sk-first-0000000000", template=template)
+        assert env.read_text(encoding="utf-8") == "# comment\nCGU_API_KEY=sk-first-0000000000\nCGU_MODEL=m1\n"
+        env.write_text("CGU_MODEL=m2\nCGU_API_KEY=old\nexport CGU_API_KEY=older\n", encoding="utf-8")
+        write_env_value(env, "CGU_API_KEY", "sk-second-000000000")
+        assert env.read_text(encoding="utf-8") == "CGU_MODEL=m2\nCGU_API_KEY=sk-second-000000000\n"
+
+
+class _FakeModels:
+    def __init__(self, outcome):
+        self.outcome = outcome
+
+    def list(self):
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return [SimpleNamespace(id=m) for m in self.outcome]
+
+
+def _key_client(outcome, seen):
+    def make(api_key=None):
+        seen.append(api_key)
+        client = SimpleNamespace(models=_FakeModels(outcome))
+        client.with_options = lambda **_: client
+        return client
+    return make
+
+
+def _auth_error():
+    import httpx
+    from openai import AuthenticationError
+    response = httpx.Response(401, request=httpx.Request("GET", "https://example.com/v1/models"))
+    return AuthenticationError("invalid_api_key", response=response, body=None)
+
+
+def _with_temp_env(fn, outcome):
+    """Run fn(client, env_path, seen) with a temp .env, a fake CGU AIR and the real key restored after."""
+    import os
+    seen: list = []
+    old = (settings_router.ENV_PATH, settings_router.ENV_TEMPLATE, settings_router.get_llm_client, os.environ.get("CGU_API_KEY"))
+    with tempfile.TemporaryDirectory() as d:
+        settings_router.ENV_PATH = Path(d) / ".env"
+        settings_router.ENV_TEMPLATE = Path(d) / ".env.example"
+        settings_router.ENV_TEMPLATE.write_text("CGU_API_KEY=\nCGU_MODEL=x\n", encoding="utf-8")
+        settings_router.get_llm_client = _key_client(outcome, seen)
+        try:
+            return fn(TestClient(app, base_url="http://localhost"), settings_router.ENV_PATH, seen)
+        finally:
+            settings_router.ENV_PATH, settings_router.ENV_TEMPLATE, settings_router.get_llm_client = old[:3]
+            if old[3] is None:
+                os.environ.pop("CGU_API_KEY", None)
+            else:
+                os.environ["CGU_API_KEY"] = old[3]
+
+
+KEY = "sk-mercury-test-0123456789abcdef"
+
+
+def test_api_key_is_checked_saved_and_never_returned():
+    import os
+
+    def run(c, env, seen):
+        r = c.put("/api/settings/api-key", json={"api_key": f"  {KEY}\n"})
+        assert r.status_code == 200, r.text
+        assert KEY not in r.text
+        assert r.json()["status"]["api_key_configured"] is True and r.json()["warning"] is None
+        assert seen == [KEY]  # checked with the new key before saving
+        assert env.read_text(encoding="utf-8") == f"CGU_API_KEY={KEY}\nCGU_MODEL=x\n"
+        assert os.environ["CGU_API_KEY"] == KEY  # live without a restart
+        assert KEY not in c.get("/api/settings").text
+        r = c.delete("/api/settings/api-key")
+        assert r.status_code == 200 and r.json()["status"]["api_key_configured"] is False
+        assert env.read_text(encoding="utf-8").startswith("CGU_API_KEY=\n")
+    _with_temp_env(run, [settings_router.CGU_MODEL])
+
+
+def test_api_key_rejected_by_cgu_air_is_not_saved():
+    def run(c, env, _):
+        r = c.put("/api/settings/api-key", json={"api_key": KEY})
+        assert r.status_code == 400 and "did not accept" in r.json()["detail"]
+        assert not env.exists()
+    _with_temp_env(run, _auth_error())
+
+
+def test_api_key_that_cannot_be_checked_is_saved_with_a_warning():
+    def run(c, env, _):
+        r = c.put("/api/settings/api-key", json={"api_key": KEY})
+        assert r.status_code == 200 and "Could not reach" in r.json()["warning"]
+        assert KEY in env.read_text(encoding="utf-8")
+    _with_temp_env(run, ConnectionError("offline"))
+
+
+def test_api_key_with_a_newline_or_odd_characters_is_refused():
+    def run(c, env, seen):
+        for bad in [KEY + "\nCGU_BASE_URL=https://evil.example", "short", "sk-mercury key with spaces 12345", 'sk-"quoted"-0123456789']:
+            r = c.put("/api/settings/api-key", json={"api_key": bad})
+            assert r.status_code == 400, bad
+        assert not env.exists() and seen == []
+    _with_temp_env(run, [settings_router.CGU_MODEL])
+
+
+def test_api_key_can_only_be_changed_from_this_computer():
+    def run(_, env, seen):
+        other_host = TestClient(app, base_url="http://attacker.example")  # DNS rebinding
+        assert other_host.put("/api/settings/api-key", json={"api_key": KEY}).status_code == 403
+        local = TestClient(app, base_url="http://localhost")
+        r = local.put("/api/settings/api-key", json={"api_key": KEY}, headers={"Origin": "https://attacker.example"})
+        assert r.status_code == 403
+        assert local.delete("/api/settings/api-key", headers={"Origin": "https://attacker.example"}).status_code == 403
+        r = local.put("/api/settings/api-key", json={"api_key": KEY}, headers={"Origin": "http://localhost:5173"})
+        assert r.status_code == 200
+        assert seen == [KEY]
+    _with_temp_env(run, [settings_router.CGU_MODEL])
+
+
+def test_api_key_missing_model_gives_a_warning():
+    def run(c, env, _):
+        r = c.put("/api/settings/api-key", json={"api_key": KEY})
+        assert r.status_code == 200 and settings_router.CGU_MODEL in r.json()["warning"]
+    _with_temp_env(run, ["some-other-model"])
 
 
 def _main():

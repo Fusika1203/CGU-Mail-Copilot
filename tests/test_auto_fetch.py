@@ -37,13 +37,13 @@ def _run_loop(settings: FetchSettings, seconds: float) -> list[FetchRequest]:
         return f"Complete. Processed {len(calls)} email(s), skipped 0.", 0
 
     saved = (fetch_mod.AUTO_FETCH_CHECK_SECONDS, fetch_mod.load_settings, fetch_mod._run_fetch,
-             fetch_mod.CGU_API_KEY, fetch_mod.time)
+             fetch_mod.cgu_api_key, fetch_mod.time)
     real_clock = fetch_mod.time.monotonic
     start = real_clock()
     fetch_mod.AUTO_FETCH_CHECK_SECONDS = 0.01
     fetch_mod.load_settings = lambda: SimpleNamespace(fetch=settings)
     fetch_mod._run_fetch = fake_run
-    fetch_mod.CGU_API_KEY = "dummy"
+    fetch_mod.cgu_api_key = lambda: "dummy"
     # The loop's clock runs 1200x fast so the 10-minute minimum interval passes in 0.5 s.
     # Only fetch_mod sees it: asyncio keeps the real clock.
     fetch_mod.time = SimpleNamespace(monotonic=lambda: start + (real_clock() - start) * 1200)
@@ -58,7 +58,7 @@ def _run_loop(settings: FetchSettings, seconds: float) -> list[FetchRequest]:
         asyncio.run(main())
     finally:
         (fetch_mod.AUTO_FETCH_CHECK_SECONDS, fetch_mod.load_settings, fetch_mod._run_fetch,
-         fetch_mod.CGU_API_KEY, fetch_mod.time) = saved
+         fetch_mod.cgu_api_key, fetch_mod.time) = saved
     return calls
 
 

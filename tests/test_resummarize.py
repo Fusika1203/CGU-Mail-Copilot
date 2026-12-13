@@ -73,14 +73,14 @@ def _with_fake_pipeline(items, fn):
     fake_db_writer = types.ModuleType("db_writer")
     fake_db_writer.get_message_uid = lambda item: item.uid
     fake_db_writer.summarize_selected_email = lambda item: NEW
-    saved = fetch_mod._mail_source, fetch_mod.CGU_API_KEY, sys.modules.get("db_writer")
+    saved = fetch_mod._mail_source, fetch_mod.cgu_api_key, sys.modules.get("db_writer")
     fetch_mod._mail_source = lambda: ("Apple Mail", lambda limit: items)
-    fetch_mod.CGU_API_KEY = "dummy"
+    fetch_mod.cgu_api_key = lambda: "dummy"
     sys.modules["db_writer"] = fake_db_writer
     try:
         return fn()
     finally:
-        fetch_mod._mail_source, fetch_mod.CGU_API_KEY = saved[0], saved[1]
+        fetch_mod._mail_source, fetch_mod.cgu_api_key = saved[0], saved[1]
         if saved[2] is None:
             sys.modules.pop("db_writer", None)
         else:

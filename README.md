@@ -29,28 +29,30 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-# 2. Settings: copy the template, then add your own CGU AIR key
-copy .env.example .env
-
-# 3. Demo database: 12 simulated notices
+# 2. Demo database: 12 simulated notices
 python scripts/seed_demo_db.py
 
-# 4. Backend
+# 3. Backend
 uvicorn backend.main:app --port 8001 --reload
 ```
 
 ```powershell
-# 5. Frontend, in a second terminal
+# 4. Frontend, in a second terminal
 cd frontend
 npm install
 npm run dev
 ```
 
-On macOS or Linux, use `source .venv/bin/activate` and `cp .env.example .env` instead; everything except Fetch (which needs Outlook on Windows) works the same.
+On macOS or Linux, use `source .venv/bin/activate` instead. Fetch needs classic Outlook on Windows or Apple Mail on a Mac; everything else works the same.
 
 Open `http://localhost:5173`. The frontend proxies `/api` to the backend on port `8001`. On Windows, `start-mail-copilot.bat` starts both.
 
-The Inbox and Digest views work from the demo database alone. Ask AI and summarization call the LLM, so they need a valid `CGU_API_KEY` in `.env`. Fetching real mail needs Outlook on Windows.
+The Inbox works from the demo database alone. Summaries, Ask AI and Digest call CGU AIR, so they need your own key:
+
+1. Sign in at [air.cgu.edu.tw/mercuryapi/me](https://air.cgu.edu.tw/mercuryapi/me) with your CGU Microsoft 365 account and click **Copy the key**.
+2. In the app, open **Settings > Connection** (it opens there while no key is saved), paste the key and click **Save key**.
+
+The app checks the key with CGU AIR's model list (no AI call), then writes it to `.env` in the project folder. Git ignores `.env`, the key is never sent back to the browser, and it works at once without a restart. Each student uses their own key and weekly quota. You can also put `CGU_API_KEY=...` in `.env` by hand (see `.env.example`).
 
 ## Settings
 
