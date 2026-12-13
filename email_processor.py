@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import os
 import re
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -10,11 +11,11 @@ import fitz  # PyMuPDF
 import openpyxl
 from docx import Document
 from openai import OpenAI
-from pypdf import PdfReader
 
+from backend.services.llm_calls import create_chat_completion, is_transient_api_error
 from backend.services.prompts import build_summary_prompt, stamp_summary_language
 from backend.services.settings_store import load_settings
-from utils import clean_text, create_cgu_client, load_env_file, get_latest_inbox_mail_items, print_email_menu, safe_filename
+from utils import clean_text, create_cgu_client, fold_compat_cjk, load_env_file, get_latest_inbox_mail_items, print_email_menu, safe_filename
 
 
 # .env is the single source of truth: without overriding, a CGU_MODEL already present in
@@ -43,6 +44,15 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 # old 1500 (sized for gpt-4o, which has no reasoning) is too tight for a dense poster.
 VISION_MAX_COMPLETION_TOKENS = 4000
 
+# How much of the attachments reaches the summary. One vision call takes 10 to 20 seconds.
+PDF_MAX_PAGES = 15
+PDF_MAX_VISION_PAGES = 4
+# A PDF page with less text than this (spaces not counted) is a scan or a poster whose
+# words are in a picture, often with only a stamp or a header as text: read its image.
+SCANNED_PAGE_CHARS = 100
+ATTACHMENT_MAX_CHARS = 12000
+ATTACHMENT_CONTEXT_MAX_CHARS = 30000
+ATTACHMENT_SEPARATOR = "\n\n" + ("-" * 80) + "\n\n"
 
 
 def build_email_folder_name(item) -> str:
@@ -85,27 +95,95 @@ def save_attachments(item) -> list[Path]:
     return saved_paths
 
 
-def extract_text_from_pdf(path: Path, max_pages: int = 10) -> str:
-    """Extract selectable text from a PDF file."""
-    reader = PdfReader(str(path))
-    text_parts = []
+# Characters that do not occur in CGU mail. A text layer full of them comes from a font
+# without a Unicode map (pypdf turned some posters into Ethiopic and Kannada letters), so
+# the page is read from its image instead. Symbol-font bullets (U+F020-U+F0FF) are fine.
+_GARBLED_RE = re.compile(
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\u0250-\u02af\u0370-\u03ff\u0590-\u08ff\u0900-\u0dff"
+    "\u0e80-\u10ff\u1100-\u11ff\u1200-\u139f\u1780-\u18af\ufffd\ue000-\uf01f\uf100-\uf8ff]"
+)
 
-    page_count = min(max_pages, len(reader.pages))
 
-    for page_index in range(page_count):
-        page = reader.pages[page_index]
-        page_text = page.extract_text() or ""
-        page_text = page_text.strip()
+def garbled_share(text: str) -> float:
+    """Share of the characters (spaces not counted) that cannot be real text."""
+    chars = re.sub(r"\s", "", text)
+    return len(_GARBLED_RE.findall(chars)) / len(chars) if chars else 0.0
 
-        if page_text:
-            text_parts.append(f"[Page {page_index + 1}]\n{page_text}")
 
-    text = "\n\n".join(text_parts).strip()
+def _image_share(page) -> float:
+    """Share of the page area covered by pictures."""
+    area = abs(page.rect)
+    if not area:
+        return 0.0
+    covered = sum(abs(fitz.Rect(info["bbox"]) & page.rect) for info in page.get_image_info())
+    return min(1.0, covered / area)
 
+
+def page_needs_vision(page, text: str) -> bool:
+    """True when the words of a PDF page are in a picture, so only the vision model can read them."""
+    chars = len(re.sub(r"\s", "", text))
+    if chars < SCANNED_PAGE_CHARS:
+        # A blank page needs nothing; anything drawn on it may be the notice itself.
+        return bool(page.get_images() or page.get_drawings())
+    if garbled_share(text) > 0.03:
+        return True
+    # A poster: a title or a few lines as text over a picture that holds the rest.
+    return chars < 400 and _image_share(page) >= 0.5
+
+
+def read_pdf(path: Path) -> tuple[str, str]:
+    """Read a PDF page by page: text where the page has it, the vision model where it does not.
+
+    Returns (a short description of what was read, the text). Before, a PDF went to the
+    vision model only when it had no text at all, so a poster with a one-line text layer
+    reached the summary as that one line.
+    """
+    document = fitz.open(path)
+    try:
+        page_count = len(document)
+        parts: list[str] = []
+        vision_pages: list[int] = []
+        unread: list[int] = []
+        for index in range(min(page_count, PDF_MAX_PAGES)):
+            page = document.load_page(index)
+            text = fold_compat_cjk(page.get_text()).strip()
+            if page_needs_vision(page, text):
+                if len(vision_pages) < PDF_MAX_VISION_PAGES:
+                    image_path = render_pdf_page_to_png(path, index)
+                    try:
+                        page_summary = summarize_image_attachment(image_path)
+                    finally:
+                        image_path.unlink(missing_ok=True)  # only needed for this one call
+                    parts.append(
+                        f"[Page {index + 1}, read from the page image by the vision model]\n{page_summary}"
+                    )
+                    vision_pages.append(index + 1)
+                    continue
+                unread.append(index + 1)
+                if garbled_share(text) > 0.03:
+                    continue
+            if text:
+                parts.append(f"[Page {index + 1}]\n{text}")
+    finally:
+        document.close()
+
+    notes = []
+    if page_count > PDF_MAX_PAGES:
+        notes.append(f"[Pages {PDF_MAX_PAGES + 1}-{page_count} were not read.]")
+    if unread:
+        notes.append(f"[The pictures on page(s) {', '.join(map(str, unread))} were not read.]")
+    text = "\n\n".join(parts + notes).strip()
+
+    if vision_pages:
+        description = (
+            f"PDF, {page_count} page(s); page(s) {', '.join(map(str, vision_pages))} "
+            "are scans or posters, read from the page image"
+        )
+    else:
+        description = "PDF with selectable text"
     if not text:
-        return "[No readable text extracted. This may be a scanned PDF or image-based poster.]"
-
-    return clean_text(text, max_length=8000)
+        text = "[No readable text extracted. This may be a scanned PDF or image-based poster.]"
+    return description, clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
 
 
 def extract_text_from_docx(path: Path) -> str:
@@ -126,7 +204,7 @@ def extract_text_from_docx(path: Path) -> str:
     if not text:
         return "[No readable text extracted from DOCX.]"
 
-    return clean_text(text, max_length=8000)
+    return clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
 
 
 def extract_text_from_txt(path: Path) -> str:
@@ -136,7 +214,7 @@ def extract_text_from_txt(path: Path) -> str:
     except UnicodeDecodeError:
         text = path.read_text(encoding="big5", errors="ignore")
 
-    return clean_text(text, max_length=8000)
+    return clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
 
 
 def extract_text_from_xlsx(path: Path) -> str:
@@ -164,7 +242,138 @@ def extract_text_from_xlsx(path: Path) -> str:
     if not text:
         return "[No readable data found in XLSX file.]"
 
-    return clean_text(text, max_length=8000)
+    return clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
+
+
+def _u16(data: bytes, offset: int) -> int:
+    return int.from_bytes(data[offset:offset + 2], "little")
+
+
+def _u32(data: bytes, offset: int) -> int:
+    return int.from_bytes(data[offset:offset + 4], "little")
+
+
+def _clean_word_text(text: str) -> str:
+    """Drop Word's field codes and control marks from .doc text."""
+    previous = None
+    while previous != text:  # fields can nest
+        previous = text
+        # \x13 instruction \x14 result \x15: keep the result; a field without a result goes.
+        text = re.sub("\x13[^\x13\x14\x15]*\x14([^\x13\x14\x15]*)\x15", r"\1", text)
+        text = re.sub("\x13[^\x13\x14\x15]*\x15", "", text)
+    text = text.replace("\x07", " | ").replace("\x1e", "-")
+    text = re.sub("[\r\x0b\x0c]", "\n", text)
+    text = re.sub("[\x00-\x08\x0e-\x1f]", "", text)
+    text = re.sub(r"(?: \| )+\n", "\n", text)
+    return re.sub(r"[ \t]+\n", "\n", text).strip()
+
+
+def extract_text_from_doc(path: Path) -> str:
+    """Text of a Word 97-2003 .doc file, read from its piece table, so Word is not needed."""
+    import olefile
+
+    with olefile.OleFileIO(str(path)) as ole:
+        word = ole.openstream("WordDocument").read()
+        flags = _u16(word, 0x0A)
+        if flags & 0x0100:
+            return "[The DOC file is password protected.]"
+        table_name = "1Table" if flags & 0x0200 else "0Table"
+        if not ole.exists(table_name):
+            return "[No readable text extracted from DOC.]"
+        table = ole.openstream(table_name).read()
+
+    # File Information Block: skip FibBase and the two short arrays to reach fcClx/lcbClx,
+    # the 34th offset/length pair, which locates the piece table.
+    pos = 32
+    pos += 2 + _u16(word, pos) * 2
+    pos += 2 + _u16(word, pos) * 4
+    pos += 2
+    fc_clx, lcb_clx = _u32(word, pos + 33 * 8), _u32(word, pos + 33 * 8 + 4)
+    clx = table[fc_clx:fc_clx + lcb_clx]
+    i = 0
+    while i < len(clx) and clx[i] == 0x01:  # formatting runs come first; skip them
+        i += 3 + _u16(clx, i + 1)
+    if i >= len(clx) or clx[i] != 0x02:
+        return "[No readable text extracted from DOC.]"
+    plc_size = _u32(clx, i + 1)
+    plc = clx[i + 5:i + 5 + plc_size]
+    count = (plc_size - 4) // 12
+    positions = [_u32(plc, 4 * k) for k in range(count + 1)]
+    pieces = []
+    for k in range(count):
+        fc = _u32(plc, 4 * (count + 1) + 8 * k + 2)
+        length = positions[k + 1] - positions[k]
+        if fc & 0x40000000:  # 8-bit text
+            start = (fc & 0x3FFFFFFF) // 2
+            pieces.append(word[start:start + length].decode("cp1252", errors="replace"))
+        else:  # UTF-16, which is how Chinese is stored
+            start = fc & 0x3FFFFFFF
+            pieces.append(word[start:start + 2 * length].decode("utf-16-le", errors="replace"))
+    text = _clean_word_text("".join(pieces))
+    if not text:
+        return "[No readable text extracted from DOC.]"
+    return clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
+
+
+def _zip_xml(archive, name: str):
+    """Parse one XML part of an Office file without entities or network access."""
+    from lxml import etree
+
+    if archive.getinfo(name).file_size > 50_000_000:
+        raise ValueError(f"{name} is too large")
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
+    return etree.fromstring(archive.read(name), parser)
+
+
+def extract_text_from_odt(path: Path) -> str:
+    """Text of an OpenDocument text file (.odt), with table rows kept as rows."""
+    import zipfile
+
+    text_ns = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
+    table_ns = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
+    with zipfile.ZipFile(path) as archive:
+        root = _zip_xml(archive, "content.xml")
+
+    lines = []
+    for element in root.iter(f"{text_ns}p", f"{text_ns}h", f"{table_ns}table-row"):
+        if element.tag == f"{table_ns}table-row":
+            cells = [" ".join("".join(cell.itertext()).split()) for cell in element.iterchildren(f"{table_ns}table-cell")]
+            row = " | ".join(cell for cell in cells if cell)
+            if row:
+                lines.append(row)
+        elif not any(parent.tag == f"{table_ns}table-cell" for parent in element.iterancestors()):
+            line = "".join(element.itertext()).strip()
+            if line:
+                lines.append(line)
+
+    text = "\n".join(lines).strip()
+    if not text:
+        return "[No readable text extracted from ODT.]"
+    return clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
+
+
+def extract_text_from_pptx(path: Path) -> str:
+    """Text of a PowerPoint file (.pptx), slide by slide. Pictures on the slides are not read."""
+    import zipfile
+
+    drawing_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    parts = []
+    with zipfile.ZipFile(path) as archive:
+        slides = sorted(
+            (name for name in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)),
+            key=lambda name: int(re.findall(r"\d+", name)[-1]),
+        )
+        for number, name in enumerate(slides, start=1):
+            root = _zip_xml(archive, name)
+            paragraphs = ["".join(p.itertext()).strip() for p in root.iter(f"{drawing_ns}p")]
+            paragraphs = [p for p in paragraphs if p]
+            if paragraphs:
+                parts.append(f"[Slide {number}]\n" + "\n".join(paragraphs))
+
+    text = "\n\n".join(parts).strip()
+    if not text:
+        return "[No readable text extracted from PPTX.]"
+    return clean_text(text, max_length=ATTACHMENT_MAX_CHARS)
 
 
 def render_pdf_page_to_png(pdf_path: Path, page_number: int = 0, zoom: float = 2.0) -> Path:
@@ -177,33 +386,12 @@ def render_pdf_page_to_png(pdf_path: Path, page_number: int = 0, zoom: float = 2
     matrix = fitz.Matrix(zoom, zoom)
     pixmap = page.get_pixmap(matrix=matrix, alpha=False)
 
-    output_path = RENDERED_PAGE_DIR / f"{pdf_path.stem}_page_{page_number + 1}.png"
+    # A unique name: two emails often carry the same file, and a forward arrives with it.
+    output_path = RENDERED_PAGE_DIR / f"{pdf_path.stem}_page_{page_number + 1}_{uuid.uuid4().hex[:8]}.png"
     pixmap.save(output_path)
 
     document.close()
     return output_path
-
-
-def render_pdf_pages_to_png(pdf_path: Path, max_pages: int = 3, zoom: float = 2.0) -> list[Path]:
-    """Render multiple PDF pages into PNG images (up to max_pages)."""
-    RENDERED_PAGE_DIR.mkdir(parents=True, exist_ok=True)
-
-    document = fitz.open(pdf_path)
-    page_count = min(max_pages, len(document))
-
-    output_paths = []
-
-    for page_number in range(page_count):
-        page = document.load_page(page_number)
-        matrix = fitz.Matrix(zoom, zoom)
-        pixmap = page.get_pixmap(matrix=matrix, alpha=False)
-
-        output_path = RENDERED_PAGE_DIR / f"{pdf_path.stem}_page_{page_number + 1}.png"
-        pixmap.save(output_path)
-        output_paths.append(output_path)
-
-    document.close()
-    return output_paths
 
 
 def encode_image_as_data_url(image_path: Path) -> str:
@@ -258,7 +446,8 @@ Rules:
 - Do not use the em dash character (—) anywhere in your response. Use a comma, period, or rewrite the sentence instead.
 """.strip()
 
-    response = client.chat.completions.create(
+    response = create_chat_completion(
+        client,
         model=CGU_VISION_MODEL,
         messages=[
             {
@@ -283,62 +472,43 @@ Rules:
     return content
 
 
+# Readers for attachments that are text documents: (reader, label shown to the model).
+_TEXT_READERS = {
+    ".docx": (extract_text_from_docx, "DOCX"),
+    ".doc": (extract_text_from_doc, "DOC (Word 97-2003)"),
+    ".odt": (extract_text_from_odt, "ODT (OpenDocument text)"),
+    ".pptx": (extract_text_from_pptx, "PPTX slides"),
+    ".xlsx": (extract_text_from_xlsx, "XLSX spreadsheet"),
+    ".txt": (extract_text_from_txt, ".txt"),
+    ".csv": (extract_text_from_txt, ".csv"),
+}
+
+
 def process_attachment(path: Path) -> str:
-    """Extract or summarize one attachment and return attachment context for final summary."""
+    """Extract or summarize one attachment and return attachment context for final summary.
+
+    A rate limit or network failure is raised, not written into the context: the email is
+    then not saved, and the next fetch tries it again instead of keeping a summary that
+    silently lacks the attachment.
+    """
     suffix = path.suffix.lower()
 
     try:
         if suffix == ".pdf":
-            extracted_text = extract_text_from_pdf(path)
-
-            if extracted_text.startswith("[No readable text extracted"):
-                image_paths = render_pdf_pages_to_png(path, max_pages=3)
-                page_summaries = []
-                for i, image_path in enumerate(image_paths, start=1):
-                    page_summary = summarize_image_attachment(image_path)
-                    if len(image_paths) > 1:
-                        page_summaries.append(f"[Page {i}]\n{page_summary}")
-                    else:
-                        page_summaries.append(page_summary)
-                combined_summary = "\n\n".join(page_summaries)
-
-                return f"""
-Attachment name: {path.name}
-Attachment type: image-based PDF ({len(image_paths)} page(s) processed)
-Attachment summary from vision model:
-{combined_summary}
-""".strip()
-
+            description, text = read_pdf(path)
             return f"""
 Attachment name: {path.name}
-Attachment type: PDF with selectable text
+Attachment type: {description}
 Extracted text:
-{extracted_text}
+{text}
 """.strip()
 
-        if suffix == ".docx":
-            extracted_text = extract_text_from_docx(path)
+        if suffix in _TEXT_READERS:
+            reader, label = _TEXT_READERS[suffix]
+            extracted_text = fold_compat_cjk(reader(path))
             return f"""
 Attachment name: {path.name}
-Attachment type: DOCX
-Extracted text:
-{extracted_text}
-""".strip()
-
-        if suffix in [".txt", ".csv"]:
-            extracted_text = extract_text_from_txt(path)
-            return f"""
-Attachment name: {path.name}
-Attachment type: {suffix}
-Extracted text:
-{extracted_text}
-""".strip()
-
-        if suffix == ".xlsx":
-            extracted_text = extract_text_from_xlsx(path)
-            return f"""
-Attachment name: {path.name}
-Attachment type: XLSX spreadsheet
+Attachment type: {label}
 Extracted text:
 {extracted_text}
 """.strip()
@@ -366,12 +536,45 @@ Status: Unsupported attachment type in current version.
 """.strip()
 
     except Exception as error:
+        if is_transient_api_error(error):
+            raise
         return f"""
 Attachment name: {path.name}
 Attachment type: {suffix}
 Status: Failed to process attachment.
 Error: {error}
 """.strip()
+
+
+def share_budget(parts: list[str], total: int) -> list[str]:
+    """Cut the longest parts first so all of them fit in ``total`` characters.
+
+    The old single cut at the end dropped the last attachment entirely when the first
+    one was long.
+    """
+    if sum(len(part) for part in parts) <= total:
+        return parts
+    limits: dict[int, int] = {}
+    remaining, left = total, len(parts)
+    for index in sorted(range(len(parts)), key=lambda i: len(parts[i])):
+        limits[index] = min(len(parts[index]), remaining // left)
+        remaining -= limits[index]
+        left -= 1
+    return [
+        part if len(part) <= limits[i] else part[:limits[i]] + "\n[Content truncated.]"
+        for i, part in enumerate(parts)
+    ]
+
+
+def build_attachment_context(paths: list[Path]) -> str:
+    """Everything the summary sees from one email's attachments."""
+    if not paths:
+        return "No attachments."
+    parts = []
+    for path in paths:
+        print(f"\nProcessing attachment: {path.name}")
+        parts.append(process_attachment(path))
+    return ATTACHMENT_SEPARATOR.join(share_budget(parts, ATTACHMENT_CONTEXT_MAX_CHARS))
 
 
 def extract_text_from_html_body(html_content: str) -> str:
@@ -430,6 +633,7 @@ def build_email_metadata_and_body(item) -> str:
         body_source = "plain text"
     else:
         body = clean_text(body, max_length=10000)
+    body = fold_compat_cjk(body)
 
     return f"""
 Email metadata:
@@ -496,7 +700,8 @@ def summarize_email_and_attachments(email_context: str, attachment_context: str)
     settings = load_settings()
     prompt = build_summary_prompt(settings, email_context, attachment_context)
 
-    response = client.chat.completions.create(
+    response = create_chat_completion(
+        client,
         model=CGU_MODEL,
         messages=[{"role": "user", "content": prompt}],
         max_completion_tokens=SUMMARY_MAX_COMPLETION_TOKENS,
@@ -557,23 +762,8 @@ def main() -> None:
 
     print("\n=== Saving attachments ===")
     saved_paths = save_attachments(selected_item)
-
-    if not saved_paths:
-        print("No attachments found.")
-        attachment_context = "No attachments."
-    else:
-        print(f"Saved {len(saved_paths)} attachment(s).")
-
-        attachment_context_parts = []
-
-        for path in saved_paths:
-            print(f"\nProcessing attachment: {path.name}")
-            processed = process_attachment(path)
-            attachment_context_parts.append(processed)
-
-        attachment_context = "\n\n" + ("-" * 80) + "\n\n"
-        attachment_context = attachment_context.join(attachment_context_parts)
-        attachment_context = clean_text(attachment_context, max_length=14000)
+    print(f"Saved {len(saved_paths)} attachment(s).")
+    attachment_context = build_attachment_context(saved_paths)
 
     print("\n=== Calling CGU AIR API for final summary ===")
     final_summary = summarize_email_and_attachments(email_context, attachment_context)

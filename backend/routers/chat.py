@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from backend.deps import CGU_MODEL, DB_PATH, db_connection, db_rows_to_summaries, extract_field, get_llm_client
 from backend.schemas import ChatRequest, ChatResponse, RetrievalMatch
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
+from backend.services.llm_calls import create_chat_completion
 from backend.services.prompts import build_extra_block, profile_block
 from backend.services.retrieval import RetrievalCandidate, is_follow_up, retrieve_emails
 from backend.services.settings_store import load_settings
@@ -247,7 +248,9 @@ Answer requirements:
     try:
         llm_started = time.perf_counter()
         client = get_llm_client()
-        response = client.chat.completions.create(
+        response = create_chat_completion(
+            client,
+            max_wait=30,
             model=CGU_MODEL,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=5000,

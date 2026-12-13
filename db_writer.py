@@ -10,8 +10,8 @@ from pathlib import Path
 from utils import clean_text, get_attachment_names, get_latest_inbox_mail_items, print_email_menu
 
 from email_processor import (
+    build_attachment_context,
     build_email_metadata_and_body,
-    process_attachment,
     save_attachments,
     summarize_email_and_attachments,
 )
@@ -271,23 +271,8 @@ def summarize_selected_email(item) -> str:
 
     print("\n=== Saving attachments ===")
     saved_paths = save_attachments(item)
-
-    if not saved_paths:
-        print("No attachments found.")
-        attachment_context = "No attachments."
-    else:
-        print(f"Saved {len(saved_paths)} attachment(s).")
-
-        attachment_context_parts = []
-
-        for path in saved_paths:
-            print(f"\nProcessing attachment: {path.name}")
-            processed = process_attachment(path)
-            attachment_context_parts.append(processed)
-
-        attachment_context = "\n\n" + ("-" * 80) + "\n\n"
-        attachment_context = attachment_context.join(attachment_context_parts)
-        attachment_context = clean_text(attachment_context, max_length=14000)
+    print(f"Saved {len(saved_paths)} attachment(s).")
+    attachment_context = build_attachment_context(saved_paths)
 
     print("\n=== Calling CGU AIR API for final summary ===")
     final_summary = summarize_email_and_attachments(email_context, attachment_context)

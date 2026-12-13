@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from backend.deps import CGU_MODEL, DB_PATH, db_connection, db_rows_to_summaries, get_llm_client
 from backend.schemas import DigestRequest, DigestResponse
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
+from backend.services.llm_calls import create_chat_completion
 from backend.services.prompts import build_extra_block, profile_block
 from backend.services.settings_store import load_settings
 
@@ -324,7 +325,9 @@ def generate_digest(req: DigestRequest):
         )
 
     try:
-        resp = client.chat.completions.create(
+        resp = create_chat_completion(
+            client,
+            max_wait=30,
             model=CGU_MODEL,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=DIGEST_MAX_TOKENS,
