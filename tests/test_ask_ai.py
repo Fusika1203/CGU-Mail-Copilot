@@ -6,6 +6,7 @@ spends quota. The plain ``test_*`` functions are also compatible with pytest.
 """
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import statistics
@@ -25,12 +26,15 @@ if str(ROOT) not in sys.path:
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from backend.deps import db_rows_to_summaries
 from backend.routers import chat as chat_mod
 from backend.schemas import ChatHistoryItem, ChatRequest
+from backend.services import retrieval
 from backend.services.retrieval import (
     build_query_features,
     extract_date_signals,
     fold_accents,
+    is_follow_up,
     normalize_text,
     retrieve_emails,
 )
@@ -205,6 +209,79 @@ def test_vietnamese_question_finds_email_summarized_in_another_language():
     assert ids == [300], ids
 
 
+def _demo_inbox() -> list[dict]:
+    """The 12 fictional demo notices, summarized in Vietnamese, with IDs 1 to 12."""
+    raw = json.loads((ROOT / "sample_data" / "demo_emails.json").read_text(encoding="utf-8"))["emails"]
+    return db_rows_to_summaries([
+        {**email, "id": number, "attachment_names": json.dumps(email["attachment_names"])}
+        for number, email in enumerate(raw, 1)
+    ])
+
+
+def test_vietnamese_question_searches_pairs_of_syllables():
+    features = build_query_features("Khám sức khỏe cho tân sinh viên vào ngày nào?")
+    assert {"sinh vien", "suc khoe"} <= features.original_terms, features.original_terms
+    # Single syllables only help ranking; question words are skipped.
+    assert not {"sinh", "vien", "ngay", "nao"} & features.original_terms
+    assert "sinh" in features.weak_terms and "ngay" not in features.weak_terms
+    # A phrase already found as a concept is not searched again as a pair.
+    dorm = build_query_features("Khi nào hết hạn đăng ký ký túc xá?")
+    assert not dorm.original_terms and {"ký túc xá", "đăng ký", "hết hạn"} <= dorm.original_phrases
+    # Foreign words and acronyms inside a Vietnamese question are searched as they are.
+    assert {"wifi"} <= build_query_features("Mật khẩu wifi thư viện là gì?").original_terms
+    assert "ai" in build_query_features("Có hội thảo nào về AI không?").original_terms
+    assert "ai" in build_query_features("Is there an AI talk?").original_terms
+    # Typed without accents, a question is still recognised as Vietnamese.
+    assert build_query_features("khi nao het han dang ky ky tuc xa").vietnamese
+
+
+def test_vietnamese_questions_on_the_demo_inbox():
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    # Before: 7 or 8 emails each, because "sinh", "học" or "ngày" is in every summary.
+    assert ask("Khi nào hết hạn đăng ký ký túc xá?")[0] == 3
+    assert ask("khi nao het han dang ky ky tuc xa")[0] == 3
+    assert ask("Khi nào phải nộp danh sách hội đồng bảo vệ luận văn?")[0] == 12
+    assert set(ask("Ngày 15/12 phải nộp những gì?")) == {1, 11}
+    assert ask("Có hội thảo nào về AI không?")[0] == 6
+    # No notice answers these, so Ask AI must say so instead of answering from unrelated emails.
+    assert ask("Mật khẩu wifi thư viện là gì?") == []  # was the phishing email first
+    assert ask("Khi nào phải đóng học phí?") == []
+    assert ask("Khám sức khỏe cho tân sinh viên vào ngày nào?") == []
+    assert ask("Làm sao để xin thẻ gửi xe trong trường?") == []
+
+
+def test_vietnamese_accents_tell_single_syllables_apart():
+    # Alone, a syllable keeps its accents: "đóng" (pay) is not "đông" (winter).
+    winter = _email(400, summary=_summary(vi="Văn phòng đóng cửa trong kỳ nghỉ đông."))
+    winter["one_sentence_summary"] = "Ký túc xá mở cửa suốt kỳ nghỉ đông."
+    paying = _email(401, summary=_summary(vi="Nhớ đóng tiền trước khi hết hạn."))
+    paying["one_sentence_summary"] = "Nhớ đóng tiền trước khi hết hạn."
+    assert [c.email["id"] for c in retrieve_emails([winter, paying], "Khi nào đóng?", 5)] == [401]
+    # "thẻ" (card) is not the English "the".
+    assert "the" not in build_query_features("Làm sao để làm lại thẻ?").original_terms
+    # Old and new tone placement are the same word.
+    assert retrieval._accent_key("hoà") == retrieval._accent_key("hòa")
+    assert retrieval._accent_key("khoẻ") == retrieval._accent_key("khỏe")
+    assert retrieval._accent_key("hoàn") != retrieval._accent_key("hòan")
+
+
+def test_vietnamese_follow_up_needs_a_word_that_points_back():
+    for question in ["Còn học bổng thì sao?", "Email đó gửi lúc nào?", "Vậy hạn là khi nào?", "Hạn chót?", "Cần giấy tờ gì?"]:
+        assert is_follow_up(question), question
+    # "bao giờ", "lúc" and "thì" start new questions too; "đó" is not the English "do".
+    for question in [
+        "Bao giờ hết hạn đăng ký ký túc xá?",
+        "Lúc mấy giờ có xe buýt đến trường?",
+        "Khi nào phải đóng học phí?",
+        "When do I submit the thesis application form?",
+    ]:
+        assert not is_follow_up(question), question
+
+
 def test_date_extraction_en_vi_zh_roc_iso():
     samples = {
         "2026-07-19": "2026-07-19",
@@ -220,6 +297,10 @@ def test_date_extraction_en_vi_zh_roc_iso():
     assert "07-19" in extract_date_signals("7月19日").month_days
     # The "26-07" inside "2026-07-19" is not 26 July.
     assert extract_date_signals("2026-07-19").month_days == {"07-19"}
+    # Vietnamese writes "ngày 19.07"; without "ngày" a dot is a number such as GPA 3.5.
+    assert "2026-07-19" in extract_date_signals("ngày 19.07.2026").full_dates
+    assert extract_date_signals("Ngày 19.7 có gì?").month_days == {"07-19"}
+    assert not extract_date_signals("GPA 3.5 trở lên").month_days
 
 
 def test_incident_golden_queries_rank_email_158_first():

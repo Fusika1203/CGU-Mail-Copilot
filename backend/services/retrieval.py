@@ -19,16 +19,54 @@ from backend.deps import extract_field
 
 
 MIN_RELEVANCE_SCORE = 3.0
+# Share of a full term's score that a weak term (one syllable of a Vietnamese pair) adds.
+WEAK_TERM_WEIGHT = 0.3
 
-STOPWORDS = {
-    # English
+ENGLISH_STOPWORDS = {
     "a", "an", "and", "are", "at", "be", "do", "does", "for", "from",
     "i", "in", "is", "it", "me", "my", "of", "on", "or", "please", "the",
     "there", "to", "what", "when", "which", "with", "you",
-    # Vietnamese (accent-folded form is added automatically below)
+}
+STOPWORDS = ENGLISH_STOPWORDS | {
+    # Vietnamese (accent-folded form is added automatically below). Questions that
+    # look Vietnamese use VIETNAMESE_STOPWORDS instead; this short list only matters
+    # for mixed or unaccented questions that do not.
     "ai", "các", "cho", "có", "của", "gì", "không", "là", "mình", "nào",
     "những", "tôi", "trong", "và", "về",
 }
+
+# Vietnamese is written one syllable at a time, and most words are two syllables
+# (học bổng, sinh viên). Single syllables such as "sinh", "học" or "ngày" occur in
+# almost every Vietnamese summary, so a Vietnamese question searches for pairs of
+# syllables instead (see _vietnamese_terms). These words are skipped first. They are
+# compared with their accents, so "vé" (ticket), "thẻ" (card) and "não" (brain) are
+# not mistaken for "về", the English "the" or "nào".
+VIETNAMESE_STOPWORDS = {
+    "à", "á", "ạ", "ai", "anh", "bao", "bạn", "bị", "bởi", "các", "cái", "cần",
+    "cho", "chị", "chưa", "chứ", "có", "còn", "của", "cũng", "đã", "đang", "đâu",
+    "để", "đến", "đi", "đó", "được", "em", "gì", "giờ", "hả", "hay", "hãy", "hỏi",
+    "hoặc", "khi", "không", "kia", "là", "làm", "lại", "lên", "lúc", "mà", "mấy",
+    "mình", "muốn", "nào", "này", "nên", "nếu", "ngày", "nhé", "nhỉ", "nhiêu",
+    "như", "nhưng", "những", "nữa", "ơi", "ở", "phải", "qua", "ra", "rằng", "rồi",
+    "sao", "sau", "sẽ", "tại", "thế", "thì", "tôi", "trên", "trong", "trước", "từ",
+    "tới", "vào", "vậy", "về", "với", "và", "vẫn", "vừa",
+}
+# Two-syllable words that say nothing about the topic ("is held", "takes place").
+VIETNAMESE_STOP_PHRASES = ("tổ chức", "diễn ra", "có thể", "tất cả", "thế nào")
+# Common Vietnamese words, used to recognise a question typed without accents.
+VIETNAMESE_MARKERS = {
+    "khi", "nao", "gi", "khong", "cua", "duoc", "phai", "nhung", "cac", "toi",
+    "minh", "gio", "sao", "thi", "voi", "trong", "ngay", "bao", "la", "co", "va",
+    "ve", "cho", "nay",
+}
+# One Vietnamese syllable without accents. A word that does not fit (wifi, ARC,
+# email, thesis) is a foreign word and is searched on its own.
+VIETNAMESE_SYLLABLE_RE = re.compile(
+    r"(?:ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnprstvx])?[aeiouy]{1,3}(?:ng|nh|ch|[cmnpt])?"
+)
+# Hook above, dot below, horn and breve appear in Vietnamese but not in French or Spanish.
+VIETNAMESE_MARKS = {"\u0309", "\u0323", "\u031b", "\u0306"}
+ACRONYM_RE = re.compile(r"[A-Z]{2,5}")
 
 
 # Thai is written without spaces and there is no Thai word segmenter here, so Thai
@@ -168,6 +206,14 @@ class QueryFeatures:
     active_concept_indices: tuple[int, ...]
     dates: DateSignals
     time_window: bool = False
+    # Vietnamese syllables that are part of a searched pair. They only help ranking:
+    # they never count as a match on their own.
+    weak_terms: frozenset[str] = frozenset()
+    # Vietnamese syllables searched alone ("đóng" in "Khi nào phải đóng học phí?").
+    single_syllables: frozenset[str] = frozenset()
+    # How many content words the question has (syllables for Vietnamese), for is_follow_up.
+    content_words: int = 0
+    vietnamese: bool = False
 
 
 @dataclass(frozen=True)
@@ -252,6 +298,168 @@ def _tokenize(text: str) -> set[str]:
             continue
         tokens.add(token)
     return tokens
+
+
+FOLDED_VIETNAMESE_STOPWORDS = {fold_accents(word) for word in VIETNAMESE_STOPWORDS}
+
+# Both "hòa" and "hoà" are in use (tone on the first or second vowel of an open
+# oa, oe or uy). Accented words are compared in the first form.
+_TONE_MARKS = "\u0300\u0301\u0303\u0309\u0323"  # grave, acute, tilde, hook above, dot below
+_TONE_PLACEMENT = {
+    first + unicodedata.normalize("NFC", second + tone): unicodedata.normalize("NFC", first + tone) + second
+    for first, second in (("o", "a"), ("o", "e"), ("u", "y"))
+    for tone in _TONE_MARKS
+}
+_TONE_PLACEMENT_RE = re.compile(rf"({'|'.join(_TONE_PLACEMENT)})(?!\w)")
+
+
+@lru_cache(maxsize=50_000)
+def _has_latin_accents(word: str) -> bool:
+    return any(
+        char == "đ" or (len(unicodedata.normalize("NFD", char)) > 1 and unicodedata.normalize("NFD", char)[0].isascii())
+        for char in word
+    )
+
+
+@lru_cache(maxsize=50_000)
+def _accent_key(word: str) -> str:
+    """A word with its accents, for matching one Vietnamese syllable exactly."""
+    word = unicodedata.normalize("NFC", word.casefold())
+    return _TONE_PLACEMENT_RE.sub(lambda match: _TONE_PLACEMENT[match.group(1)], word)
+
+
+def _token_in(term: str, tokens: frozenset[str]) -> bool:
+    # A term written with accents is one Vietnamese syllable that must keep them:
+    # "đóng" (pay) is not "đông" (winter) or "đồng" (council). Other terms match without.
+    return (_accent_key(term) if _has_latin_accents(term) else fold_accents(term)) in tokens
+
+
+def _document_tokens(raw: str) -> set[str]:
+    """Every word of a field without accents, short ones too, and each pair of neighbours.
+
+    The question decides which words are worth searching, so nothing is dropped here:
+    a Vietnamese question needs short syllables and pairs ("ky tuc", "tuc xa"). Words
+    with accents are also kept with them, for _token_in.
+    """
+    tokens: set[str] = set()
+    source = unicodedata.normalize("NFKC", raw or "").casefold()
+    for chunk in re.split(r"[^\w\s]+", source):
+        tokens.update(_accent_key(word) for word in TOKEN_RE.findall(chunk) if _has_latin_accents(word))
+        previous = ""
+        for word in TOKEN_RE.findall(fold_accents(chunk)):
+            if word.isdigit() or CJK_RE.search(word):
+                previous = ""
+                continue
+            tokens.add(word)
+            if previous:
+                tokens.add(f"{previous} {word}")
+            previous = word
+    return tokens
+
+
+def _looks_vietnamese(query: str) -> bool:
+    decomposed = unicodedata.normalize("NFD", (query or "").casefold())
+    if "đ" in decomposed or any(mark in decomposed for mark in VIETNAMESE_MARKS):
+        return True
+    # Typed without accents: look for common Vietnamese words.
+    return sum(word in VIETNAMESE_MARKERS for word in TOKEN_RE.findall(fold_accents(query))) >= 2
+
+
+def _acronyms(query: str) -> set[str]:
+    """AI, CV, ID, TA: short words in capitals, which the length rule would drop."""
+    source = unicodedata.normalize("NFKC", query or "")
+    letters = [char for char in source if char.isalpha()]
+    if letters and sum(char.isupper() for char in letters) * 2 > len(letters):
+        return set()  # a question typed in capitals has no acronyms to tell apart
+    return {
+        word.casefold() for word in TOKEN_RE.findall(source)
+        if ACRONYM_RE.fullmatch(word) and word.casefold() not in ENGLISH_STOPWORDS
+    }
+
+
+def _vietnamese_terms(
+    query: str, concept_phrases: Iterable[str], time_phrases: Iterable[str], acronyms: set[str]
+) -> tuple[set[str], set[str], set[str], int]:
+    """Search terms for a Vietnamese question: pairs of neighbouring syllables.
+
+    Stopwords end a pair. Words already found as a concept or time phrase ("đăng ký",
+    "ký túc xá", "tuần này") are left to that phrase, so one word never counts twice.
+    A syllable with no content neighbour is searched alone, and foreign words (wifi,
+    ARC, AI) as they are. Returns the terms, the weak terms (syllables inside a pair,
+    used only for ranking), the syllables searched alone, and how many content words
+    (syllables and foreign words) the question has.
+    """
+    source = unicodedata.normalize("NFKC", query or "")
+    typed: list[str] = []
+    for chunk in re.split(r"[^\w\s]+", source):
+        typed.extend(TOKEN_RE.findall(chunk))
+        typed.append("")  # punctuation ends a pair
+    folded = [fold_accents(word) if word else "" for word in typed]
+    role = ["" if word else "break" for word in typed]
+
+    def mark(phrases: Iterable[str], label: str) -> None:
+        for phrase in phrases:
+            if CJK_RE.search(phrase):
+                continue
+            parts = TOKEN_RE.findall(fold_accents(phrase))
+            size = len(parts)
+            for start in range(len(folded) - size + 1) if size else ():
+                span = range(start, start + size)
+                # Concept phrases may overlap ("kỳ nghỉ" and "nghỉ đông" in "kỳ nghỉ đông").
+                if folded[start:start + size] == parts and all(role[i] in ("", label) for i in span):
+                    for i in span:
+                        role[i] = label
+
+    mark(time_phrases, "skip")
+    mark(VIETNAMESE_STOP_PHRASES, "skip")
+    mark(sorted(concept_phrases, key=lambda p: len(p.split()), reverse=True), "concept")
+
+    terms: set[str] = set()
+    weak: set[str] = set()
+    foreign: set[str] = set()
+    for i, word in enumerate(typed):
+        if role[i]:
+            continue
+        plain, lower = folded[i], word.casefold()
+        if plain.isdigit() or CJK_RE.search(word):
+            role[i] = "skip"  # dates are matched as dates
+        elif lower in acronyms:
+            role[i] = "foreign"
+            foreign.add(lower)
+        elif lower == plain and not VIETNAMESE_SYLLABLE_RE.fullmatch(plain):
+            role[i] = "foreign"
+            if len(plain) >= 3 and plain not in ENGLISH_STOPWORDS:
+                foreign.add(plain)
+        elif lower in VIETNAMESE_STOPWORDS or (lower == plain and plain in FOLDED_VIETNAMESE_STOPWORDS):
+            role[i] = "skip"
+        else:
+            role[i] = "syllable"
+
+    run: list[int] = []
+    singles: set[str] = set()
+
+    def flush() -> None:
+        plain = [folded[i] for i in run]
+        if len(run) == 1:
+            word = typed[run[0]]
+            if _has_latin_accents(word):
+                singles.add(_accent_key(word))  # alone, a syllable without its accents means too many things
+            elif len(plain[0]) >= 2 and plain[0] not in ENGLISH_STOPWORDS:
+                singles.add(plain[0])
+        else:
+            terms.update(f"{first} {second}" for first, second in zip(plain, plain[1:]))
+            weak.update(s for s in plain if len(s) >= 2 and s not in ENGLISH_STOPWORDS)
+        run.clear()
+
+    for i, label in enumerate(role):
+        if label == "syllable":
+            run.append(i)
+        else:
+            flush()
+    flush()
+    # Each content syllable counts as a word, as the single-syllable search did before.
+    syllables = sum(label in ("syllable", "concept") for label in role)
+    return terms | singles | foreign, weak - terms, singles, syllables + len(foreign)
 
 
 def _phrase_in_text(phrase: str, normalized: str, folded: str) -> bool:
@@ -342,6 +550,9 @@ def extract_date_signals(text: str) -> DateSignals:
         add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
     for match in re.finditer(r"(?<!\d)(?:ngay\s+)?(\d{1,2})(?:\s+thang\s+|[/-])(\d{1,2})(?:\s+nam\s+(20\d{2}))?", folded_source):
         add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
+    # "ngày 15.12" and "ngày 15.12.2026". A dot counts only after "ngày": "3.5" is usually a number.
+    for match in re.finditer(r"(?<!\w)(?:ngày|ngay)\s+(\d{1,2})\.(\d{1,2})(?:\.(20\d{2}))?(?![\d.])", lowered):
+        add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
 
     return DateSignals(frozenset(full_dates), frozenset(month_days))
 
@@ -364,7 +575,8 @@ def _relative_window(query: str, today: date) -> tuple[set[date], set[str]]:
 def build_query_features(query: str, today: date | None = None) -> QueryFeatures:
     normalized = normalize_text(query)
     folded = fold_accents(query)
-    original_terms = _tokenize(normalized)
+    acronyms = _acronyms(query)
+    original_terms = _tokenize(normalized) | acronyms
     window_days, window_phrases = _relative_window(query, today or date.today())
     for phrase in window_phrases:
         # "this week" is now a date range; its words would only add noise as terms.
@@ -381,6 +593,15 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
             active_concept_indices.append(concept_index)
             original_phrases.update(matched)
             expanded_phrases.update(set(group) - matched)
+
+    weak_terms: set[str] = set()
+    single_syllables: set[str] = set()
+    content_words = len(original_terms)
+    vietnamese = _looks_vietnamese(query)
+    if vietnamese:
+        original_terms, weak_terms, single_syllables, content_words = _vietnamese_terms(
+            query, original_phrases, window_phrases, acronyms
+        )
 
     expanded_terms: set[str] = set()
     for phrase in expanded_phrases:
@@ -402,6 +623,10 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
             explicit_dates.month_days | {day.strftime("%m-%d") for day in window_days},
         ),
         time_window=bool(window_days),
+        weak_terms=frozenset(weak_terms),
+        single_syllables=frozenset(single_syllables),
+        content_words=content_words,
+        vietnamese=vietnamese,
     )
 
 
@@ -434,7 +659,7 @@ def _prepare_content_cached(values: tuple[tuple[str, str], ...]) -> PreparedCont
             raw=raw,
             normalized=normalized,
             folded=folded,
-            tokens=frozenset(_tokenize(folded)),
+            tokens=frozenset(_tokenize(folded) | _document_tokens(raw)),
             dates=extract_date_signals(raw),
             concept_matches=tuple(
                 min(
@@ -493,17 +718,15 @@ def prepare_email(email: dict) -> PreparedEmail:
 
 
 def _term_present(term: str, field: FieldDocument) -> bool:
-    folded_term = fold_accents(term)
     if CJK_RE.search(term):
         return normalize_text(term) in field.normalized
-    return folded_term in field.tokens
+    return _token_in(term, field.tokens)
 
 
 def _term_document_frequency(term: str, documents: list[PreparedEmail]) -> int:
-    folded_term = fold_accents(term)
     if CJK_RE.search(term):
         return sum(normalize_text(term) in document.combined_normalized for document in documents)
-    return sum(folded_term in document.combined_tokens for document in documents)
+    return sum(_token_in(term, document.combined_tokens) for document in documents)
 
 
 def _coarse_match_score(document: PreparedEmail, features: QueryFeatures) -> float:
@@ -516,7 +739,7 @@ def _coarse_match_score(document: PreparedEmail, features: QueryFeatures) -> flo
     score += 2.0 * sum(
         normalize_text(term) in document.combined_normalized
         if CJK_RE.search(term)
-        else fold_accents(term) in document.combined_tokens
+        else _token_in(term, document.combined_tokens)
         for term in features.original_terms
     )
     if features.dates.full_dates & document.combined_dates.full_dates:
@@ -610,6 +833,10 @@ def _score_document(
                 matched_original_terms.add(term)
                 strong_match = strong_match or field_name in STRONG_FIELDS
 
+        for term in features.weak_terms:
+            if _term_present(term, field):
+                score += weight * idf.get(term, 1.0) * WEAK_TERM_WEIGHT
+
         full_date_matches = features.dates.full_dates & field.dates.full_dates
         month_day_matches = features.dates.month_days & field.dates.month_days
         if full_date_matches:
@@ -664,6 +891,16 @@ def _score_document(
     # asked time window ("this week") is the point of such a question, so it suffices.
     if query_signal_count >= 3 and matched_query_signals < 2 and not (features.time_window and matched_date):
         return None
+    # One Vietnamese syllable is not enough evidence for a question that asks more:
+    # "đóng" (pay) alone must not answer "Khi nào phải đóng học phí?" (tuition).
+    if (
+        features.single_syllables
+        and query_signal_count >= 2
+        and not matched_original_phrases
+        and not matched_date
+        and matched_original_terms <= features.single_syllables
+    ):
+        return None
 
     return RetrievalCandidate(
         email=document.email,
@@ -707,7 +944,7 @@ def retrieve_emails(
     ))
     pool_size = max(50, min(200, top_k * 20))
     possible_documents = [document for _, document in coarse_candidates[:pool_size]]
-    all_terms = set(features.original_terms) | set(features.expanded_terms)
+    all_terms = set(features.original_terms) | set(features.expanded_terms) | set(features.weak_terms)
     idf = {
         term: math.log((len(documents) + 1) / (_term_document_frequency(term, documents) + 1)) + 1.0
         for term in all_terms
@@ -733,9 +970,17 @@ def is_follow_up(question: str) -> bool:
     features = build_query_features(question)
     follow_up_markers = {
         "it", "that", "those", "there", "them", "its",
-        "đó", "nó", "vậy", "thì", "tòa", "lúc", "bao giờ",
         "これ", "それ", "いつ", "何時",
     }
+    # Vietnamese words that point back to the last answer. They are matched with
+    # their accents: without them "đó" would be the English "do" and "thì" would be
+    # "thi" (exam). Question words such as "bao giờ" or "lúc" start new questions too.
+    vietnamese_markers = ("đó", "nó", "vậy", "thì sao", "thế còn")
     normalized = features.normalized
     has_marker = any(_phrase_in_text(marker, normalized, features.folded) for marker in follow_up_markers)
-    return has_marker or len(features.original_terms) <= 3
+    has_marker = has_marker or any(
+        re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", normalized) for marker in vietnamese_markers
+    )
+    # A Vietnamese word is usually two syllables, so two syllables ("Hạn chót?",
+    # "Cần giấy tờ gì?") is about as short as three English words.
+    return has_marker or features.content_words <= (2 if features.vietnamese else 3)
