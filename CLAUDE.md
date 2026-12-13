@@ -20,7 +20,7 @@ cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to
 
 ```powershell
 python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
-$env:CGU_API_KEY="dummy"; python tests/test_dedup.py   # email_processor needs a key at import
+$env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_notice.mjs   # dueOf() unit check, no app needed
 node frontend/test_digest_selection.mjs   # digest preview mirror, no app needed
@@ -33,7 +33,7 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 
 | Path | Role |
 | --- | --- |
-| `email_processor.py` | Pipeline: email body (HTML tables kept as rows), attachments (PDF text, image PDFs rendered to PNG for vision, DOCX, XLSX, TXT, images), final summary call |
+| `email_processor.py` | Pipeline: email body (HTML tables kept as rows), attachments (PDF page by page: text with PyMuPDF, scanned or poster pages rendered to PNG for vision; DOC, DOCX, ODT, PPTX, XLSX, TXT, images), final summary call |
 | `db_writer.py` | SQLite persistence, `init_database()` migrations, forward/duplicate detection, `summarize_selected_email()` |
 | `utils.py` | Outlook COM helpers and text cleaning |
 | `apple_mail.py` | macOS fetch: Apple Mail via JXA, raw emails wrapped as Outlook-shaped `MimeMailItem` so the pipeline runs unchanged |
@@ -41,6 +41,8 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `backend/services/prompts.py` | Prompt templates: editable sample prompt, locked safety rule and output format, variable filling |
 | `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
 | `backend/services/deadline_tracking.py` | Cross-email deadline changes: links a correction to the notice it updates; notes for Ask AI and Digest context. See Deadline tracking below |
+| `backend/services/language_check.py` | Finds Chinese left in the reading-language fields of a summary and asks once to rewrite those fields |
+| `backend/services/llm_calls.py` | `create_chat_completion()`: every CGU AIR call waits out its rate limits (2 requests at a time, 30 a minute) |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
 | `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE, plus the auto-fetch loop started in `main.py`'s lifespan; one fetch at a time via `_FETCH_LOCK`), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
@@ -75,6 +77,7 @@ Suggested next step (English):
 ```
 
 - The reading language is `settings.languages.summary_language`. `stamp_summary_language()` writes the first line after the model answers, so it always matches the setting that produced the summary.
+- About one summary in twenty comes back with Chinese in a reading-language field ("buổi講座", or a whole field). `fix_language_slips()` (backend/services/language_check.py) finds Chinese outside parentheses in the four fields and makes one short extra call that rewrites only those fields; a field is replaced only if the new text has less Chinese. Not done for Traditional Chinese and Japanese.
 - Older summaries used `One-sentence Vietnamese summary` / `Detailed Vietnamese summary` and no language line. Both parsers still read them and report the language as Vietnamese. Do not remove the legacy labels without a DB migration.
 - Changing a label means changing `SUMMARY_OUTPUT_CONTRACT` (prompts.py), `SUMMARY_LABELS` (deps.py), `lib/summaryFields.ts`, and the tests together.
 - Dates must be Gregorian `YYYY-MM-DD`; ROC years convert by adding 1911 (115年 = 2026).
@@ -104,8 +107,11 @@ The model must cite every specific claim as `[Email #<id>]`. The backend rejects
 
 ## Conventions and pitfalls
 
-- **CGU AIR**: `gpt-5.6-luna` is a reasoning model; reasoning tokens share `max_completion_tokens` with the answer. Budgets: summary 8000, vision 4000, Ask AI 5000, digest 8000. Too low a budget returns an empty string; `describe_empty_completion()` reports why. Off campus, `CGU_VERIFY_SSL=false` may be needed. Use Chat Completions, not the Responses API.
+- **CGU AIR**: `gpt-5.6-luna` is a reasoning model; reasoning tokens share `max_completion_tokens` with the answer. Budgets: summary 8000, vision 4000, Ask AI 5000, digest 8000. Too low a budget returns an empty string; `describe_empty_completion()` reports why. Off campus, `CGU_VERIFY_SSL=false` may be needed. Use Chat Completions, not the Responses API. CGU AIR allows 2 requests at a time and 30 a minute per key and answers 429 beyond that, so call it through `create_chat_completion()` (llm_calls.py). A rate limit or network error while reading an attachment is raised, so the email is not saved and the next fetch tries it again; a summary must never be saved without an attachment it could not read for a passing reason.
 - **SQLite**: `with sqlite3.connect(...)` does not close the connection. Use `db_connection(path)`. Routers pass their own imported `DB_PATH` so tests can monkeypatch it.
+- **Model choice**: `CGU_MODEL` and `CGU_VISION_MODEL` come from `.env`. On 65 real emails graded by an AI judge, `gpt-6.2-sol` summaries beat `gpt-5.6-luna` on 27 and lost on none (fewer missed facts, invented claims and wrong dates), at roughly 15 to 20 times the cost per call. The weekly quota is per key (about $10).
+- **Attachments**: a PDF page goes to the vision model when its text layer is under `SCANNED_PAGE_CHARS`, garbled (`garbled_share()`), or a short title over a picture covering half the page; at most `PDF_MAX_VISION_PAGES` per PDF. Read PDF text with PyMuPDF, not pypdf: pypdf spread every character apart and turned some poster fonts into foreign letters. `fold_compat_cjk()` turns look-alike characters (⽇ ⽉ ⺠) into 日 月 民 so dates stay readable. Attachments share `ATTACHMENT_CONTEXT_MAX_CHARS` fairly (`share_budget()`). Office XML is parsed without entities.
+- **Reading-language words**: `READING_LANGUAGE_TERMS` (prompts.py) gives one fixed translation per office and study term for a reading language, so Ask AI finds every email by the same words. Use the words of the search's `CONCEPT_GROUPS` there. Only Vietnamese has a list so far.
 - **Vietnamese search**: a question with Vietnamese accents (or two common Vietnamese words, when typed without accents) searches pairs of syllables, because single syllables (sinh, học, ngày) are in every Vietnamese summary. `VIETNAMESE_STOPWORDS` are compared with their accents (vé is not về, thẻ is not "the"); a syllable searched alone keeps its accents (`_token_in`); single syllables inside a pair only help ranking. `tests/test_ask_ai.py` pins the demo-inbox results.
 - **Dedup**: forwards get a new Message-ID, so `fetch.py` also matches Outlook `ConversationID` + normalized subject + attachment names before calling the LLM. On macOS the conversation ID comes from the `Thread-Index` header; mail without it (many bulk notices) skips forward dedup rather than guessing by subject.
 - **React**: reset state on prop change with the "adjust state while rendering" pattern (see `useDefaultState`), not `useEffect`; fetch-on-mount effects wrap the call in a nested async IIFE for the `react-hooks` lint rule. Ask AI, Digest, Fetch and Settings stay mounted (`display: none`) so results and unsaved edits survive tab switches.
@@ -115,5 +121,5 @@ The model must cite every specific claim as `[Email #<id>]`. The backend rejects
 ## Known gaps
 
 - Retrieval is lexical; Thai and unsegmented Chinese queries match poorly. See `docs/MULTILINGUAL_RAG_PLAN.md`. Relative time words (today, this week, 下週, tuần này, ...) become date windows over dates written in the summaries (`RELATIVE_WINDOWS`), not over received time.
-- `.doc` and `.xls` attachments are not supported; attachment context is cut at 14,000 characters.
+- `.xls` attachments and pictures inside Word or PowerPoint files are not read. A PDF is read up to 15 pages with 4 scanned pages; each attachment is cut at 12,000 characters and all of them at 30,000. The card does not yet tell the student that part of a file was skipped (the model sees a note).
 - Fetch needs Outlook on Windows or Apple Mail on macOS (New Outlook for Mac has no AppleScript). Apple Mail must have the CGU account (Internet Accounts > Microsoft Exchange) with attachments downloaded. There is no `.eml` import yet; `MimeMailItem` already parses raw emails for it.

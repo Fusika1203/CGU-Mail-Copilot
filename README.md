@@ -88,7 +88,7 @@ Never commit `.env`, `.venv/`, `data/`, any SQLite database, real email content 
 
 ```powershell
 python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py
-$env:CGU_API_KEY="dummy"; python tests/test_dedup.py
+$env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 cd frontend; npx tsc -b; npx eslint src
 ```
 

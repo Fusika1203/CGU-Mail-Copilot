@@ -46,7 +46,7 @@ Sources: the submitted proposal and the proposal deck. **Working** means the cod
 | Action card in the student's language plus English | Understand a Chinese notice in seconds | Working | |
 | Priority based on a personal profile | The urgent few come first | Working. "Write my prompt" (Settings > Prompts) turns a short self-description into the summary prompt, but new users are still not asked for a profile | [PERS-2](#fusika-next) |
 | "✓ Applies to you" on the card (slide 6) | Answers "is this for me?" | Missing. The profile affects priority, but the card does not say who the notice is for | [PERS-1](#fusika-next) |
-| Reads PDF, Word, Excel and poster attachments | The key detail is often in the file | Working, with gaps: mixed PDFs, old Office files, long files | [FETCH-4](#por-next), [OPS-4](#shared-tasks) |
+| Reads PDF, Word, Excel and poster attachments | The key detail is often in the file | Working. On `fix/vietnamese-search`, scanned and poster pages inside a PDF, `.doc`, `.odt` and `.pptx` are read too. Still open: `.xls`, and telling the student when part of a file was skipped | [FETCH-4](#por-next), [OPS-4](#shared-tasks) |
 | **Verified / Check original**, with the source sentence (slides 5, 6, 11) | Trust a date without reading Chinese | **Missing.** The app does not save the original text, so nothing can be checked against it | [CARD-1, CARD-2](#card-1) |
 | All / This week / Missed / Later / Done | See what is due now | Working. All lists the newest email first, and each view can sort by "Due soonest". Urgent emails without a date still go to Later | [UI-1](#fusika-next) |
 | Ask AI in any language, with citations | Ask without knowing the Chinese office name | Mostly working. It understands "this week" and remembers 10 turns. Gaps in Chinese. Unrelated emails in Vietnamese are fixed on `fix/vietnamese-search` | [RET-1](#ret-1) to [RET-4](#ret-4) |
@@ -77,6 +77,7 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | Stricter deadline-change rules ([DL-1](#dl-1)); the digest preview labels the newer email it adds | Fusika | #17 |
 | The Inbox lists the newest first, with a sort menu; the fetch log behind "Show details"; plainer Settings text | Fusika | #17 |
 | Vietnamese search uses pairs of syllables ([RET-1](#ret-1), [RET-3](#ret-3)); "No mandatory action" is no longer a to-do; the summary prompt converts ROC dates in every field | Fusika | `fix/vietnamese-search` |
+| Attachments: PDFs are read page by page, so scanned and poster pages reach the vision model ([FETCH-4](#por-next)); PyMuPDF replaces pypdf; `.doc`, `.odt` and `.pptx` are read; CGU AIR rate limits are waited out instead of losing the poster; Chinese left in a reading-language field is rewritten with one short extra call; Vietnamese summaries use one fixed word per office and study term | Fusika | `fix/vietnamese-search` |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
 
@@ -109,7 +110,7 @@ Read one of these paths from start to finish before you change anything on it.
 1. [FetchPage.tsx](../frontend/src/pages/FetchPage.tsx) calls `POST /api/fetch`.
 2. [fetch.py](../backend/routers/fetch.py) `_sync_fetch` takes the fetch lock, then `_fetch_new_mail` reads Outlook or Apple Mail (`_mail_source`), skips saved and forwarded emails, and streams the progress. Automatic fetch (`auto_fetch_loop`) uses the same path.
 3. [db_writer.py](../db_writer.py) `summarize_selected_email` runs the pipeline for one email.
-4. [email_processor.py](../email_processor.py) reads the body (`build_email_metadata_and_body`) and each attachment (`process_attachment`), then calls the model (`summarize_email_and_attachments`).
+4. [email_processor.py](../email_processor.py) reads the body (`build_email_metadata_and_body`) and the attachments (`build_attachment_context`, which calls `process_attachment` for each file and `read_pdf` for a PDF), then calls the model (`summarize_email_and_attachments`).
 5. [prompts.py](../backend/services/prompts.py) `build_summary_prompt` builds the prompt from the profile, the editable instructions and the locked output format.
 6. `save_summary_record` in [db_writer.py](../db_writer.py) saves **only the summary text**. The original body and attachment text are dropped here.
 7. [deps.py](../backend/deps.py) `db_rows_to_summaries` splits the summary into fields for the Inbox, Ask AI and Digest.
@@ -143,6 +144,7 @@ Most hidden bugs come from changing only one of these.
 | A setting | [settings_store.py](../backend/services/settings_store.py) and [settings.ts](../frontend/src/lib/settings.ts) |
 | The sample summary prompt | `DEFAULT_SUMMARY_INSTRUCTIONS` in [prompts.py](../backend/services/prompts.py) and [test_settings.py](../tests/test_settings.py). "Write my prompt" rewrites this sample (`PROMPT_WRITER_REQUEST`), so try it once after the change |
 | The list of languages | [schemas.py](../backend/schemas.py), [settings_store.py](../backend/services/settings_store.py), [settings.ts](../frontend/src/lib/settings.ts), [notice.ts](../frontend/src/lib/notice.ts), [summaryFields.ts](../frontend/src/lib/summaryFields.ts), `NO_MATCH_MESSAGES` in [chat.py](../backend/routers/chat.py) |
+| The Vietnamese word for an office or a study term | `READING_LANGUAGE_TERMS` in [prompts.py](../backend/services/prompts.py) and `CONCEPT_GROUPS` in [retrieval.py](../backend/services/retrieval.py), so search finds what the summaries write |
 
 ### 3.4 What already works well, and must stay
 
@@ -160,7 +162,7 @@ Most hidden bugs come from changing only one of these.
 | Action | Calls to CGU AIR |
 | --- | --- |
 | Scanning the mail app, searching saved emails, or linking deadline changes | 0 |
-| Summarizing one email, or "summarize again" | 1, plus 1 for each image, plus up to 3 for each scanned PDF |
+| Summarizing one email, or "summarize again" | 1, plus 1 for each image, plus 1 for each scanned or poster page of a PDF (at most 4 per PDF), plus 1 when Chinese is left in a reading-language field (about 1 email in 20) |
 | One Ask AI question | 1, or 0 when nothing matches |
 | One digest | 1 |
 | "Test" button in Settings > Prompts | 1 |
@@ -220,10 +222,10 @@ Leads come from slide 2. Owners are suggestions: swap if it suits you better, bu
 
 This is the main promise of our proposal. Start with the **deadline** field only. Add other fields if there is time.
 
-- **Problem:** the original text is thrown away after the summary is written, and only email IDs are checked. A wrong date with a valid citation passes every check we have ([chat.py L136-L152](../backend/routers/chat.py#L136-L152)).
-- **CARD-1, keep the source:** add a table, for example `email_sources(message_uid, source, page, kind, text)`, where `kind` is `text` or `image`. Both texts are already available in `summarize_selected_email` ([db_writer.py L266-L295](../db_writer.py#L266-L295)).
+- **Problem:** the original text is thrown away after the summary is written, and only email IDs are checked. A wrong date with a valid citation passes every check we have ([chat.py L137-L153](../backend/routers/chat.py#L137-L153)).
+- **CARD-1, keep the source:** add a table, for example `email_sources(message_uid, source, page, kind, text)`, where `kind` is `text` or `image`. Both texts are already available in `summarize_selected_email` ([db_writer.py L266-L280](../db_writer.py#L266-L280)).
 - **CARD-2, check the date:**
-  1. The prompt already asks for `Deadline sources: - date | what | where it appears` ([prompts.py L156](../backend/services/prompts.py#L156)), and the card shows it under "Date sources". Add a fourth part, the **exact quote**, instead of inventing a second format.
+  1. The prompt already asks for `Deadline sources: - date | what | where it appears` ([prompts.py L158](../backend/services/prompts.py#L158)), and the card shows it under "Date sources". Add a fourth part, the **exact quote**, instead of inventing a second format.
   2. Add `backend/services/verify.py`, with no AI in it. It checks that the quote really occurs in the saved text (ignore spaces and full-width differences) and that the date in the quote converts to the date on the card.
   3. Return the status and the quote from the API, and show **✓ Verified** or **Check original** in [EmailDetail.tsx](../frontend/src/components/inbox/EmailDetail.tsx). Por leads the design.
 - **Do not forget "summarize again".** It replaces only the summary ([emails.py L113-L136](../backend/routers/emails.py#L113-L136)). It must also save the new source text and check the date again, or an old badge will sit next to a new date.
@@ -313,8 +315,8 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 <a id="ask-1"></a>
 #### ASK-1 and ASK-2 · Two small prompt fixes · Now
 
-- **ASK-1, today's date:** Ask AI now tells the model what day it is (#7). The **Digest prompt still does not**, although it writes "must do" and a weekly plan. Add the same line in `_build_prompt` ([digest.py L221-L266](../backend/routers/digest.py#L221-L266)).
-- **ASK-2, name the office:** slide 7 says that a no-match reply names the office to contact. Today it only suggests trying other keywords ([chat.py L24-L35](../backend/routers/chat.py#L24-L35)). Add a small table from topic to office, using only offices checked on the CGU website. If the topic is unclear, name no office. Never let the model invent a contact.
+- **ASK-1, today's date:** Ask AI now tells the model what day it is (#7). The **Digest prompt still does not**, although it writes "must do" and a weekly plan. Add the same line in `_build_prompt` ([digest.py L222-L267](../backend/routers/digest.py#L222-L267)).
+- **ASK-2, name the office:** slide 7 says that a no-match reply names the office to contact. Today it only suggests trying other keywords ([chat.py L25-L36](../backend/routers/chat.py#L25-L36)). Add a small table from topic to office, using only offices checked on the CGU website. If the topic is unclear, name no office. Never let the model invent a contact.
 - **Done when:** a test checks that the date is in the Digest prompt, and a dormitory question with no match names the dormitory office in the student's language.
 
 <a id="safe-1"></a>
@@ -330,9 +332,9 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 | ID | Problem | Where | Done when |
 | --- | --- | --- | --- |
 | **FETCH-1** Next, do this one first | No `.eml` upload. Fetch needs classic Outlook on Windows or Apple Mail on a Mac, so other students cannot add email, and we cannot demo a new email without a mail account. | New endpoint. `MimeMailItem` in [apple_mail.py](../apple_mail.py) already turns a raw email into the object our pipeline reads | A student drops one or more `.eml` files and gets cards, with the same duplicate check. |
-| **FETCH-2** Next | "Only emails from CGU addresses" does not check addresses. It looks for "cgu" in the subject or sender name, so our demo phishing email passes. It can also miss real CGU mail: in one real inbox, about three quarters of senders appear as internal Outlook paths (`/O=…`) instead of email addresses, and about 8% of those fail the filter. | `_is_cgu_email` ([fetch.py L31-L40](../backend/routers/fetch.py#L31-L40)); other rules in [digest.py L157-L163](../backend/routers/digest.py#L157-L163), which also search the summary text, and `digestSelection.ts` | `_is_cgu_sender` in [deadline_tracking.py](../backend/services/deadline_tracking.py) already has the right rule for both kinds of sender, so reuse it. Fetch saves the real address (in Outlook: `item.Sender.GetExchangeUser().PrimarySmtpAddress` when `SenderEmailType` is `EX`), and all three places use one rule. Test it on a real Outlook account. |
+| **FETCH-2** Next | "Only emails from CGU addresses" does not check addresses. It looks for "cgu" in the subject or sender name, so our demo phishing email passes. It can also miss real CGU mail: in one real inbox, about three quarters of senders appear as internal Outlook paths (`/O=…`) instead of email addresses, and about 8% of those fail the filter. | `_is_cgu_email` ([fetch.py L31-L40](../backend/routers/fetch.py#L31-L40)); other rules in [digest.py L158-L164](../backend/routers/digest.py#L158-L164), which also search the summary text, and `digestSelection.ts` | `_is_cgu_sender` in [deadline_tracking.py](../backend/services/deadline_tracking.py) already has the right rule for both kinds of sender, so reuse it. Fetch saves the real address (in Outlook: `item.Sender.GetExchangeUser().PrimarySmtpAddress` when `SenderEmailType` is `EX`), and all three places use one rule. Test it on a real Outlook account. |
 | **FETCH-3** Next | Every fetch looks at the newest N emails. If more than N arrive between two fetches, the older ones are missed without a warning, and mail older than the newest 100 cannot be imported. Automatic fetch makes a gap less likely while the app is running, but not after a holiday. | `_fetch_new_mail` ([fetch.py L59](../backend/routers/fetch.py#L59)), `get_latest_inbox_mail_items` in [utils.py](../utils.py), `get_latest_apple_mail_items` in [apple_mail.py](../apple_mail.py) | The user can fetch by date or "since my last fetch", and sees a warning if there may be a gap. |
-| **FETCH-4** Next | In a PDF that has both text and image pages, the image pages are skipped without any message. A test with a text cover and a poster on page 2 made zero vision calls. | `process_attachment` ([email_processor.py L286-L319](../email_processor.py#L286-L319)) | Pages without text go to the vision model, or the card says that a page could not be read. |
+| **FETCH-4** Done on `fix/vietnamese-search` | In a PDF that has both text and image pages, the image pages were skipped without any message. A test with a text cover and a poster on page 2 made zero vision calls. | `read_pdf` and `page_needs_vision` ([email_processor.py L122-L186](../email_processor.py#L122-L186)) | **Done by Fusika:** each page with almost no text, a garbled text layer, or a short title over a large picture goes to the vision model (at most 4 per PDF). The model is told which pages were not read. Tests in `tests/test_pipeline.py`. |
 | **FETCH-5** Next, small | The page says "about 1 CGU AIR call; scanned PDFs about 2". The real cost is in section 3.5. It also says "Outlook is open and signed in" or "Apple Mail signed in to your CGU account" when it has only checked the computer type and the Python package. | [FetchPage.tsx L141 and L169](../frontend/src/pages/FetchPage.tsx#L141), [settings.py L78](../backend/routers/settings.py#L78) | Both texts are true. |
 | **FETCH-6** Next, small | Automatic fetch spends quota without asking, and there is no daily limit. | `auto_fetch_loop` in [fetch.py](../backend/routers/fetch.py), [settings_store.py L109-L110](../backend/services/settings_store.py#L109-L110) | The page shows how many emails were summarized automatically today, and automatic fetch stops at a daily limit. |
 | **UI-3** Next | "Newest first" and a sort menu are done (#17). Still open: there is no "has attachments" filter, CSV export covers only the list on screen, and Ask AI sources do not show the sender. | [InboxPage.tsx L104-L107](../frontend/src/pages/InboxPage.tsx#L104-L107), [AskAIPage.tsx](../frontend/src/pages/AskAIPage.tsx) | Por decides which of these students need and sketches them first. |
@@ -347,7 +349,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 | **OPS-1** Now, 5 minutes | Tag the starting point: `git tag v0-baseline 1ea8048`, then push the tag. The report must separate what this first commit already did from what we added later. | Fusika |
 | **OPS-2** Next | Save tokens and time for every AI call. Without this we cannot report cost per email or per question. | HengB |
 | **OPS-3** Next | When the model forgets a citation, the student sees an error and must retry. Retry once in the backend with a reminder about the format. | Fusika |
-| **OPS-4** Later | Long files are cut: 10 PDF pages, 8,000 characters per file and 14,000 for all attachments. The student is not told. `.doc`, `.xls`, `.pptx` and `.odt` are not read. At least show "only part of this file was read". | Por |
+| **OPS-4** Later, partly done | Long files are cut, and the student is not told. **Done on `fix/vietnamese-search`:** `.doc`, `.odt` and `.pptx` are read; limits are now 15 PDF pages, 12,000 characters per file and 30,000 for all attachments, shared so a long first file no longer hides the last one; the model sees a note when pages were skipped. **Still open:** `.xls`, and a line on the card such as "only part of this file was read". | Por |
 | **OPS-5** Done in #18 | `convertRoc` in [notice.ts](../frontend/src/lib/notice.ts) no longer turns `2026年12月15日` into `21937-12-15`. | HengB |
 | **OPS-6** Later | `.ics` export, for Verified deadlines only. Use the corrected date when a notice was changed. | Por |
 | **OPS-7** Later | An email with an unknown priority is Low in the Inbox but "unknown" in the backend, so the digest preview can differ from what is sent. | Fusika |
@@ -427,6 +429,20 @@ print(sorted(extract_date_signals("民國115年12月15日").full_dates), "want [
 | Does it resist injection? | Notices with planted instructions | Attacks that worked | Prompt without the safety rule | Por |
 | Does it help students? | 6 to 10 students | Time and accuracy | Original email with a translation tool | HengB |
 
+**Quick check of summaries, 13 December (not a result).** 65 real CGU emails from one inbox, chosen by attachment type (PDFs with scanned pages, image PDFs, images, `.doc`/`.odt`, Word/Excel, text PDFs, body only). Each summary is in Vietnamese and graded 1 to 5 by `gpt-6.2-sol` against the email and its fully read attachments. No human labels, and the emails cannot be shared, so use it only to choose what to build.
+
+| | Old pipeline, `gpt-5.6-luna` | New pipeline, `gpt-5.6-luna` | New pipeline, `gpt-6.2-sol` |
+| --- | --- | --- | --- |
+| Mean grade | 3.45 | 3.53 | 3.95 |
+| Key facts missed | 189 | 164 | 107 |
+| Claims not in the source | 55 | 58 | 16 |
+| Wrong dates | 12 | 16 | 4 |
+| Same Vietnamese word for an office or term | 17 of 84 | 33 of 84 | 47 of 84 |
+
+`gpt-6.2-sol` scored higher than `gpt-5.6-luna` on 27 emails and lower on none, but one call costs roughly 15 to 20 times more.
+
+Ask AI on the 12 demo emails (22 golden questions in English and Vietnamese, same judge): `gpt-5.6-luna` 21 correct and 16 complete, mean 4.50; `gpt-6.2-sol` 22 correct and 21 complete, mean 4.82; both about 2 to 3 seconds.
+
 **Rules**
 
 1. Finish the answer key before tuning anything.
@@ -505,7 +521,7 @@ Claude Code reads `CLAUDE.md` by itself. With other tools, ask the agent to open
 ```powershell
 python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py
 python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
-$env:CGU_API_KEY="dummy"; python tests/test_dedup.py
+$env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 node frontend/test_notice.mjs; node frontend/test_digest_selection.mjs
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node test_ui.mjs   # with the app running; it fakes the AI and Outlook replies
