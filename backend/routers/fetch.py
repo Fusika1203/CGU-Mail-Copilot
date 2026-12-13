@@ -94,9 +94,9 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
 
         import email_processor
 
-        # Show which models this process actually loaded, so a stale backend
-        # (e.g. still holding an old .env value) is visible in the live log.
-        emit("log", f"Models: text={email_processor.CGU_MODEL}, vision={email_processor.CGU_VISION_MODEL}")
+        # Which models this run uses (Settings > Connection > AI models).
+        from backend.services.model_routing import model_for
+        emit("log", f"Models: summary={model_for('summary')}, pictures={model_for('vision')}")
 
         emit("log", "Initializing database...")
         init_database()

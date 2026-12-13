@@ -13,7 +13,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from email_processor import CGU_VISION_MODEL, process_attachment  # noqa: E402  (needs CGU_API_KEY)
+from backend.services.model_routing import model_for  # noqa: E402
+from email_processor import process_attachment  # noqa: E402  (needs CGU_API_KEY)
 
 
 def main() -> None:
@@ -22,7 +23,7 @@ def main() -> None:
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
 
-    print(f"Vision model: {CGU_VISION_MODEL}")
+    print(f"Vision model: {model_for('vision')}")
     print(f"Processing: {path.name}\n")
     print(process_attachment(path))
 

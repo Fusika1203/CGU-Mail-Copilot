@@ -39,8 +39,6 @@ def db_connection(path: Path | None = None):
         conn.close()
 
 CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
-CGU_MODEL         = os.getenv("CGU_MODEL", "gpt-5.6-luna")
-CGU_VISION_MODEL  = os.getenv("CGU_VISION_MODEL", "gpt-5.6-luna")
 
 
 def cgu_api_key() -> str:

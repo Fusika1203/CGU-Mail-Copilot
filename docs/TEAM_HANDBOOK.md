@@ -81,6 +81,7 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
 | `setup.bat` installs everything; the CGU AIR key is added and checked in Settings > Connection | Fusika | `feat/api-key-setup` |
+| AI models in Settings > Connection: Saver, Balanced (default: `gpt-6.2-sol` for summaries and pictures, `gpt-5.6-luna` for Ask AI and Digest), Best quality, or one model per job | Fusika | `feat/model-routing` |
 
 Two of these differ from our proposal slides: slide 9 shows the live log always open (it is now behind "Show details"), and slide 6 shows the Inbox opening on This week. Use new screenshots on the poster.
 
@@ -101,7 +102,7 @@ Two of these differ from our proposal slides: slide 9 shows the live log always 
 - **`--force` deletes your database.** Do not run `seed_demo_db.py --force` if you have already fetched real mail that you want to keep.
 - **Add your CGU AIR key in Settings > Connection.** The app checks it, saves it to `.env` and uses it at once. Never put a key in `.env.example`, which is committed.
 - **If your database was seeded before 11 December, it has only 10 notices.** Notices #11 (a correction) and #12 (two dates that disagree) are missing, so you will not see the deadline warnings.
-- **Restart the backend after editing `.env` by hand** (base URL, models, SSL). A key saved in Settings, and prompt and profile changes, apply immediately.
+- **Restart the backend after editing `.env` by hand** (base URL, SSL). Models are chosen in Settings > Connection > AI models, not in `.env`. A key saved in Settings, and prompt and profile changes, apply immediately.
 
 ### 3.2 Follow the data
 
@@ -170,7 +171,7 @@ Most hidden bugs come from changing only one of these.
 | One digest | 1 |
 | "Test" button in Settings > Prompts | 1 |
 | "Write my prompt" in Settings > Prompts | 1 |
-| Save key or Check key in Settings > Connection | 0 (reads the model list only) |
+| Save key or Check key, or opening AI models, in Settings > Connection | 0 (reads the model list only) |
 | Automatic fetch | Same cost per new email, **without asking each time**. By default, up to 10 emails every 30 minutes |
 
 Useful trick: the test in Settings > Prompts (`POST /api/settings/test-summary`) runs the real summary prompt on text you paste. You can test prompts, languages and injection attempts without Outlook and without saving anything. It does not read attachments.

@@ -14,12 +14,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from db_writer import summarize_selected_email  # noqa: E402  (loads .env, needs CGU_API_KEY)
-from email_processor import CGU_MODEL, CGU_VISION_MODEL  # noqa: E402
+from backend.services.model_routing import model_for  # noqa: E402
 from utils import get_latest_inbox_mail_items, print_email_menu  # noqa: E402
 
 
 def main() -> None:
-    print(f"Text model: {CGU_MODEL} · Vision model: {CGU_VISION_MODEL}")
+    print(f"Summary model: {model_for('summary')} · Vision model: {model_for('vision')}")
     mail_items = get_latest_inbox_mail_items(limit=10)
     if not mail_items:
         print("No Outlook mail items were found.")

@@ -508,6 +508,18 @@ def test_endpoint_success_returns_grounded_metadata_and_compact_context():
     assert "Full summary:" not in prompt  # context is structured, not duplicated
 
 
+def test_endpoint_uses_the_ask_ai_model_from_settings():
+    from backend.services.settings_store import AppSettings
+    original = chat_mod.load_settings
+    for preset, expected in (("balanced", "gpt-5.6-luna"), ("quality", "gpt-6.2-sol")):
+        chat_mod.load_settings = lambda: AppSettings.model_validate({"models": {"preset": preset}})
+        try:
+            _, client = _run_endpoint("ok", _request())
+        finally:
+            chat_mod.load_settings = original
+        assert client.completions.calls[0]["model"] == expected, preset
+
+
 def test_endpoint_no_match_does_not_call_llm():
     response, client = _run_endpoint("error", _request(question="zzzxxyy completely unknown topic"))
     assert response.retrieval_status == "no_match"

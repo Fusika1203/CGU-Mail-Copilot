@@ -1,4 +1,4 @@
-"""/api/settings — read and save user settings, the CGU AIR key, preview prompts, write and test the summary prompt."""
+"""/api/settings — read and save user settings, the CGU AIR key and models, preview prompts, write and test the summary prompt."""
 from __future__ import annotations
 
 import importlib.util
@@ -14,8 +14,11 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.deps import (
-    CGU_BASE_URL, CGU_MODEL, CGU_VISION_MODEL, DB_PATH, PROJECT_DIR,
+    CGU_BASE_URL, DB_PATH, PROJECT_DIR,
     SUMMARY_LABELS, cgu_api_key, db_connection, extract_field, get_llm_client,
+)
+from backend.services.model_routing import (
+    DEFAULT_PRESET, PRESETS, TASKS, describe_models, model_for, models_for,
 )
 from backend.services.prompts import (
     PROMPT_VARIABLES, SUMMARY_OUTPUT_CONTRACT, SUMMARY_SAFETY_RULE,
@@ -76,8 +79,8 @@ def _status() -> dict:
     return {
         "api_key_configured": bool(cgu_api_key()),
         "base_url": CGU_BASE_URL,
-        "text_model": CGU_MODEL,
-        "vision_model": CGU_VISION_MODEL,
+        # The model each job uses now, from the saved settings.
+        "models": models_for(),
         "db_file": _display_path(DB_PATH),
         "email_count": _email_count(),
         "settings_file": _display_path(SETTINGS_PATH),
@@ -105,6 +108,11 @@ def _envelope(settings: AppSettings) -> dict:
             "max_prompt_chars": MAX_PROMPT_CHARS,
             "max_extra_chars": MAX_EXTRA_CHARS,
             "max_description_chars": MAX_DESCRIPTION_CHARS,
+        },
+        "model_meta": {
+            "tasks": [{"id": k, "label": label, "description": text} for k, (label, text) in TASKS.items()],
+            "presets": PRESETS,
+            "default_preset": DEFAULT_PRESET,
         },
     }
 
@@ -142,25 +150,36 @@ def _require_local(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Only the app on this computer can change the CGU AIR key.")
 
 
+def _list_models(api_key: str) -> list[str]:
+    """CGU AIR's model list for this key: no AI call, no quota."""
+    return [m.id for m in get_llm_client(api_key).with_options(timeout=20, max_retries=0).models.list()]
+
+
+def _missing_models_warning(available: set[str]) -> str | None:
+    missing = sorted(set(models_for().values()) - available)
+    if not missing:
+        return None
+    return (f"This key works, but it cannot use {', '.join(missing)}. "
+            "Pick another model under AI models, or the jobs that use it will fail.")
+
+
 def _check_key(api_key: str) -> str | None:
     """Ask CGU AIR for its model list with this key: no AI call, nothing is summarized.
 
     Raises 400 when CGU AIR refuses the key. Returns a warning when the check could not
-    finish (no network) or the configured model is missing from the list, else None.
+    finish (no network) or a chosen model is missing from the list, else None.
     """
     from openai import AuthenticationError, PermissionDeniedError
 
     try:
-        models = {m.id for m in get_llm_client(api_key).with_options(timeout=20, max_retries=0).models.list()}
+        models = set(_list_models(api_key))
     except (AuthenticationError, PermissionDeniedError) as exc:
         logger.info("api_key_rejected")
         raise HTTPException(status_code=400, detail=KEY_REJECTED) from exc
     except Exception as exc:  # network, SSL, timeout: the key may still be fine
         logger.warning("api_key_check_failed: %s", type(exc).__name__)
         return "Could not reach CGU AIR to check the key. Check your connection and use Check key later."
-    if CGU_MODEL not in models:
-        return f"This key works, but it cannot use the model {CGU_MODEL}. Summaries and Ask AI will fail until the model is available."
-    return None
+    return _missing_models_warning(models)
 
 
 def _use_key(api_key: str) -> None:
@@ -207,6 +226,24 @@ def remove_api_key(request: Request):
     return {"status": _status()}
 
 
+@router.get("/models")
+def list_models(request: Request):
+    """The chat models this key can use, for the AI models card. No AI call, no quota.
+
+    Never fails: without a key or a connection it returns an empty list and a reason,
+    and the page still offers the preset models.
+    """
+    _require_local(request)
+    if not cgu_api_key():
+        return {"models": [], "error": "Add your CGU AIR key to see every model it can use."}
+    try:
+        available = _list_models(cgu_api_key())
+    except Exception as exc:
+        logger.warning("model_list_failed: %s", type(exc).__name__)
+        return {"models": [], "error": "Could not reach CGU AIR to list the models. Check your connection and try again."}
+    return {"models": describe_models(available), "error": None}
+
+
 @router.post("/preview")
 def preview_prompts(req: PreviewRequest):
     """Assemble the prompts from unsaved settings, without calling the LLM."""
@@ -225,7 +262,7 @@ def _is_timeout_error(exc: Exception) -> bool:
     }
 
 
-def _ask_cgu_air(prompt: str, log_event: str, reject_truncated: bool = False) -> str:
+def _ask_cgu_air(prompt: str, log_event: str, model: str, reject_truncated: bool = False) -> str:
     """One CGU AIR call; failures become the HTTP errors the Settings page shows.
 
     reject_truncated: fail when the reply hit the token budget (finish_reason "length"),
@@ -233,7 +270,7 @@ def _ask_cgu_air(prompt: str, log_event: str, reject_truncated: bool = False) ->
     """
     try:
         response = get_llm_client().chat.completions.create(
-            model=CGU_MODEL,
+            model=model,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=TEST_MAX_COMPLETION_TOKENS,
         )
@@ -260,12 +297,13 @@ def write_prompt(req: WritePromptRequest):
     if not cgu_api_key():
         raise HTTPException(status_code=400, detail="No CGU AIR key yet. Add it in Settings > Connection.")
     started = time.perf_counter()
-    prompt = clean_written_prompt(_ask_cgu_air(build_prompt_writer_request(req.description), "settings_write_prompt_error", reject_truncated=True))
+    model = model_for("summary")
+    prompt = clean_written_prompt(_ask_cgu_air(build_prompt_writer_request(req.description), "settings_write_prompt_error", model, reject_truncated=True))
     if not prompt:
         raise HTTPException(status_code=502, detail="CGU AIR returned an empty prompt. Please retry.")
     if len(prompt) > MAX_PROMPT_CHARS:
         raise HTTPException(status_code=502, detail="The AI wrote a prompt over the length limit. Try a shorter description.")
-    return {"prompt": prompt, "model": CGU_MODEL, "latency_ms": round((time.perf_counter() - started) * 1000)}
+    return {"prompt": prompt, "model": model, "latency_ms": round((time.perf_counter() - started) * 1000)}
 
 
 @router.post("/test-summary")
@@ -283,7 +321,8 @@ def test_summary(req: TestSummaryRequest):
     prompt = build_summary_prompt(req.settings, email_context, "No attachments.")
 
     started = time.perf_counter()
-    summary = _ask_cgu_air(prompt, "settings_test_summary_error")
+    model = model_for("summary", req.settings)  # the unsaved choice, like the prompt
+    summary = _ask_cgu_air(prompt, "settings_test_summary_error", model)
     if not summary:
         raise HTTPException(status_code=502, detail="CGU AIR returned an empty summary. Try a shorter prompt or notice.")
     summary = stamp_summary_language(summary, req.settings.languages.summary_language)
@@ -293,7 +332,7 @@ def test_summary(req: TestSummaryRequest):
         "summary": summary,
         "fields": fields,
         "missing_fields": [label for label, value in fields.items() if not value],
-        "model": CGU_MODEL,
+        "model": model,
         "latency_ms": round((time.perf_counter() - started) * 1000),
         "prompt_chars": len(prompt),
     }

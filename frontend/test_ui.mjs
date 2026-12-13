@@ -318,6 +318,21 @@ if (t8c.includes('Saved on this computer') && await page.$('.settings-btn-group'
 }
 check(!keyRequests.includes('DELETE'), 'The key is never removed by the test');
 
+// AI models: four options, and Custom opens one model choice per job. Discarded, never saved.
+await page.waitForFunction(() => document.body.innerText.includes('AI models'));
+check(await page.$$eval('.settings-choices input[type=radio]', els => els.length) === 4, 'AI models offers Saver, Balanced, Best quality and Custom');
+const savedPreset = await page.$eval('.settings-choices input:checked', el => el.value);
+await page.evaluate(() => [...document.querySelectorAll('.settings-choice')].find(l => l.textContent.trim().startsWith('Custom')).click());
+await sleep(300);
+check(await page.$$eval('select[id^="model-"]', els => els.length) === 4, 'Custom shows a model choice for each job');
+check(!(await page.$$eval('#model-vision option', os => os.map(o => o.value))).some(v => ['gemma-4-e4b', 'nemotron-3-super-120b-a12b', 'gpt-oss-120b'].includes(v)),
+  'Models that cannot read pictures are not offered for pictures');
+if (savedPreset !== 'custom') {
+  check((await text()).includes('unsaved'), 'Choosing Custom is an unsaved change');
+  await clickButton('Discard', '.settings-savebar');
+}
+check(await page.$eval('.settings-choices input:checked', el => el.value) === savedPreset, 'Discard restores the saved model choice', savedPreset);
+
 // ─── 8b. Appearance ────────────────────────────────────────────────────────────
 console.log('\n[8b] APPEARANCE');
 check(await page.$('.nav .theme-switch') === null, 'No theme switch in the sidebar');

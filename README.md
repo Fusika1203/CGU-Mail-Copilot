@@ -69,7 +69,7 @@ Open **Settings** with the gear button in the bottom-left corner of the sidebar.
 | Student profile | Degree, study stage, program, Chinese level, ARC and dorm status, interests, priority contacts, less relevant topics. Inserted into prompts as `{{student_profile}}`. |
 | Prompts | The email summary prompt (edit, insert variables, import a `.txt`/`.md` file, preview the full prompt, test it on a pasted notice), plus extra instructions for Ask AI and Digest. |
 | Defaults | Inbox summary language (each teammate can read summaries in Chinese, Vietnamese, Thai, English or 6 other languages), default answer language for Ask AI and Digest, Ask AI context size, Digest and Fetch starting values. |
-| Connection | Read-only: API key present or not, models, database, settings file, Outlook availability. |
+| Connection | The CGU AIR key, and the AI models: Saver, Balanced (recommended: the most accurate model for summaries and pictures, a low-cost one for Ask AI and Digest), Best quality, or a model per job. Also shows the database, settings file and Outlook availability. |
 
 Settings are saved per computer in `data/settings.json`, which git ignores, so each teammate can experiment with their own prompt. The safety rule and the output format stay locked in `backend/services/prompts.py`, because the inbox parses those exact fields; the sample prompt there is the team default.
 

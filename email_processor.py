@@ -14,19 +14,18 @@ from openai import OpenAI
 
 from backend.services.language_check import fix_language_slips
 from backend.services.llm_calls import create_chat_completion, is_transient_api_error
+from backend.services.model_routing import model_for
 from backend.services.prompts import build_summary_prompt, stamp_summary_language
 from backend.services.settings_store import load_settings
 from utils import clean_text, create_cgu_client, fold_compat_cjk, load_env_file, get_latest_inbox_mail_items, print_email_menu, safe_filename
 
 
-# .env is the single source of truth: without overriding, a CGU_MODEL already present in
+# .env is the single source of truth: without overriding, a CGU_* value already present in
 # the process environment (inherited from the shell) silently wins. Blank entries are skipped.
 load_env_file(Path(__file__).resolve().parent / ".env")
 
 CGU_API_KEY = os.getenv("CGU_API_KEY")
 CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
-CGU_MODEL = os.getenv("CGU_MODEL", "gpt-5.6-luna")
-CGU_VISION_MODEL = os.getenv("CGU_VISION_MODEL", "gpt-5.6-luna")
 
 if not CGU_API_KEY:
     raise ValueError("Missing CGU_API_KEY. Add your key in Settings > Connection, or set it in .env.")
@@ -454,9 +453,10 @@ Rules:
 - Do not use the em dash character (—) anywhere in your response. Use a comma, period, or rewrite the sentence instead.
 """.strip()
 
+    vision_model = model_for("vision")
     response = create_chat_completion(
         client,
-        model=CGU_VISION_MODEL,
+        model=vision_model,
         messages=[
             {
                 "role": "user",
@@ -474,7 +474,7 @@ Rules:
         # Keep the rest of the email processable; the final summary sees this note
         # instead of the literal string "None".
         diagnostics = describe_empty_completion(response)
-        print(f"[vision] Empty result from {CGU_VISION_MODEL} for {image_path.name}. {diagnostics}")
+        print(f"[vision] Empty result from {vision_model} for {image_path.name}. {diagnostics}")
         return f"[Vision model returned no text for this image ({diagnostics}).]"
 
     return content
@@ -707,10 +707,11 @@ def summarize_email_and_attachments(email_context: str, attachment_context: str)
     # restart. The safety rule and output format stay locked in backend.services.prompts.
     settings = load_settings()
     prompt = build_summary_prompt(settings, email_context, attachment_context)
+    model = model_for("summary", settings)
 
     response = create_chat_completion(
         client,
-        model=CGU_MODEL,
+        model=model,
         messages=[{"role": "user", "content": prompt}],
         max_completion_tokens=SUMMARY_MAX_COMPLETION_TOKENS,
     )
@@ -718,9 +719,9 @@ def summarize_email_and_attachments(email_context: str, attachment_context: str)
     content = response.choices[0].message.content
     if not content or not content.strip():
         diagnostics = describe_empty_completion(response)
-        print(f"[summarize] Empty summary from {CGU_MODEL}. {diagnostics}")
+        print(f"[summarize] Empty summary from {model}. {diagnostics}")
         raise RuntimeError(f"LLM returned empty summary ({diagnostics})")
-    content = fix_language_slips(content, settings.languages.summary_language, _ask_for_language_fix)
+    content = fix_language_slips(content, settings.languages.summary_language, lambda request: _ask_for_language_fix(request, model))
     return stamp_summary_language(content, settings.languages.summary_language)
 
 
@@ -728,12 +729,12 @@ def summarize_email_and_attachments(email_context: str, attachment_context: str)
 LANGUAGE_FIX_MAX_COMPLETION_TOKENS = 4000
 
 
-def _ask_for_language_fix(prompt: str) -> str:
-    """One extra call when a reading-language field came back with Chinese in it."""
+def _ask_for_language_fix(prompt: str, model: str) -> str:
+    """One extra call, with the summary's model, when a reading-language field came back with Chinese in it."""
     try:
         response = create_chat_completion(
             client,
-            model=CGU_MODEL,
+            model=model,
             messages=[{"role": "user", "content": prompt}],
             max_completion_tokens=LANGUAGE_FIX_MAX_COMPLETION_TOKENS,
         )
@@ -761,8 +762,8 @@ def main() -> None:
     """Select one email, process its attachments, and generate a final summary."""
     print("=== CGU Mail Copilot: Step 5 ===")
     print(f"Run time: {datetime.now().isoformat(timespec='seconds')}")
-    print(f"Text model: {CGU_MODEL}")
-    print(f"Vision model: {CGU_VISION_MODEL}")
+    print(f"Summary model: {model_for('summary')}")
+    print(f"Vision model: {model_for('vision')}")
 
     mail_items = get_latest_inbox_mail_items(limit=10)
 

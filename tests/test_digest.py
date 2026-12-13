@@ -288,6 +288,30 @@ def _with_temp_db_and_client(mode, rows_summaries, run):
         digest_mod.DB_PATH, digest_mod.get_llm_client = orig_db, orig_client
 
 
+def test_endpoint_uses_the_digest_model_from_settings():
+    from backend.services import model_routing
+    from backend.services.settings_store import AppSettings
+    models = []
+
+    class Recording(_FakeCompletions):
+        def create(self, **kw):
+            models.append(kw["model"])
+            return super().create(**kw)
+
+    client = _FakeClient("ok")
+    client.chat.completions = Recording("ok")
+    original = model_routing.load_settings
+    model_routing.load_settings = lambda: AppSettings.model_validate({"models": {"preset": "custom", "digest": "gpt-6.1-sol"}})
+    try:
+        def run():
+            digest_mod.get_llm_client = lambda: client
+            return digest_mod.generate_digest(_req())
+        _with_temp_db_and_client("ok", [_summary("High")], run)
+    finally:
+        model_routing.load_settings = original
+    assert models == ["gpt-6.1-sol"]
+
+
 def test_endpoint_success_returns_ids_and_count():
     resp = _with_temp_db_and_client(
         "ok", [_summary("High"), _summary("Low"), _summary("Medium")],
