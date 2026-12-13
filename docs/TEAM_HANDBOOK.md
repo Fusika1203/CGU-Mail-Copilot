@@ -78,6 +78,7 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | The Inbox lists the newest first, with a sort menu; the fetch log behind "Show details"; plainer Settings text | Fusika | #17 |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
+| `setup.bat` installs everything; the CGU AIR key is added and checked in Settings > Connection | Fusika | `feat/api-key-setup` |
 
 Two of these differ from our proposal slides: slide 9 shows the live log always open (it is now behind "Show details"), and slide 6 shows the Inbox opening on This week. Use new screenshots on the poster.
 
@@ -93,11 +94,12 @@ Two of these differ from our proposal slides: slide 9 shows the live log always 
 
 ### 3.1 Setup problems to avoid
 
+- **On Windows, run `setup.bat`.** It checks Python 3.11+ and Node.js 20.19+, creates `.venv` and installs every package. Run it again after a pull that changes `requirements.txt` or `package.json`.
 - **You do not need Outlook or real email.** `python scripts/seed_demo_db.py` creates 12 fictional notices.
 - **`--force` deletes your database.** Do not run `seed_demo_db.py --force` if you have already fetched real mail that you want to keep.
-- **Your key goes in `.env`,** never in `.env.example`, which is committed.
+- **Add your CGU AIR key in Settings > Connection.** The app checks it, saves it to `.env` and uses it at once. Never put a key in `.env.example`, which is committed.
 - **If your database was seeded before 11 December, it has only 10 notices.** Notices #11 (a correction) and #12 (two dates that disagree) are missing, so you will not see the deadline warnings.
-- **Restart the backend after changing `.env`.** Prompt and profile changes in Settings apply immediately.
+- **Restart the backend after editing `.env` by hand** (base URL, models, SSL). A key saved in Settings, and prompt and profile changes, apply immediately.
 
 ### 3.2 Follow the data
 
@@ -140,6 +142,7 @@ Most hidden bugs come from changing only one of these.
 | Which emails go into a digest | `_select_emails` in [digest.py](../backend/routers/digest.py) and [digestSelection.ts](../frontend/src/lib/digestSelection.ts) |
 | The phrase "No action required" | [prompts.py](../backend/services/prompts.py), `NO_ACTION` and `NO_ACTION_START` in both [notice.ts](../frontend/src/lib/notice.ts) and [digest.py](../backend/routers/digest.py) |
 | A setting | [settings_store.py](../backend/services/settings_store.py) and [settings.ts](../frontend/src/lib/settings.ts) |
+| How the CGU AIR key is read or saved | `cgu_api_key()` in [deps.py](../backend/deps.py) (never a module constant), the key endpoints in [settings.py](../backend/routers/settings.py), `set_api_key()` in [email_processor.py](../email_processor.py), [test_settings.py](../tests/test_settings.py) |
 | The sample summary prompt | `DEFAULT_SUMMARY_INSTRUCTIONS` in [prompts.py](../backend/services/prompts.py) and [test_settings.py](../tests/test_settings.py). "Write my prompt" rewrites this sample (`PROMPT_WRITER_REQUEST`), so try it once after the change |
 | The list of languages | [schemas.py](../backend/schemas.py), [settings_store.py](../backend/services/settings_store.py), [settings.ts](../frontend/src/lib/settings.ts), [notice.ts](../frontend/src/lib/notice.ts), [summaryFields.ts](../frontend/src/lib/summaryFields.ts), `NO_MATCH_MESSAGES` in [chat.py](../backend/routers/chat.py) |
 
@@ -164,6 +167,7 @@ Most hidden bugs come from changing only one of these.
 | One digest | 1 |
 | "Test" button in Settings > Prompts | 1 |
 | "Write my prompt" in Settings > Prompts | 1 |
+| Save key or Check key in Settings > Connection | 0 (reads the model list only) |
 | Automatic fetch | Same cost per new email, **without asking each time**. By default, up to 10 emails every 30 minutes |
 
 Useful trick: the test in Settings > Prompts (`POST /api/settings/test-summary`) runs the real summary prompt on text you paste. You can test prompts, languages and injection attempts without Outlook and without saving anything. It does not read attachments.
