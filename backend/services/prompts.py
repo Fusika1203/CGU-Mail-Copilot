@@ -145,14 +145,14 @@ Rules:
 - If there is no deadline, write "Not specified".
 - In "Deadline or important date", write first the date the student must act by (or, with no such deadline, the event date); the app shows the first upcoming date as the due date. Put other dates after it.
 - If there is no required action, write exactly "No action required" in English and nothing else, in every field and whatever the reading language (the app matches this text). Optional activities (registration is optional, open to those interested) are not required actions: mention them in "Suggested next step" instead.
-- Preserve names, dates, times, URLs, document numbers, course codes, and form names exactly.
+- Preserve names, times, URLs, document numbers, course codes, and form names exactly. Dates follow the date rule below.
 - READING LANGUAGE: write "One-sentence summary", "Detailed summary", "Required actions" and "Suggested next step" in {{summary_language}}.
 - Translate every Chinese word or term in those four fields into {{summary_language}}, including administrative terms (for example 停修, 加退選, 休學). Do not leave Chinese characters in them unless {{summary_language}} is Chinese. If the official Chinese name of a form, system or office helps the student find it, put it in parentheses after the translation.
 - Do not transliterate names into {{summary_language}} unless the source already gives that form of the name.
 - If an attachment is only a congratulatory poster or informational poster, do not classify it as High priority.
 - Keep the answer concise but complete.
 - For "English subject:", write a concise English translation or description of the email subject/title (10 words or less).
-- All dates must use Gregorian calendar in YYYY-MM-DD format. Convert any ROC calendar dates (民國 era) by adding 1911 to the year (e.g., 115年9月30日 → 2026-09-30).
+- All dates, in every field and in every language (the reading-language fields too), must use the Gregorian calendar in YYYY-MM-DD format. Convert any ROC calendar dates (民國 era) by adding 1911 to the year (e.g., 115年9月30日 → 2026-09-30, 115/9/30 → 2026-09-30). Never leave a date written with 年, 月 or 日.
 - DEADLINE SOURCES: check the email body AND every attachment for dates. In "Deadline sources", list each deadline or important date on its own line as "- YYYY-MM-DD | what the date is for, in English | where it appears", where "where" is "email body" or the exact attachment file name. If there are no dates, write "Not specified".
 - DEADLINE CONFLICT: if two sources give DIFFERENT dates for the SAME thing (for example the body says one application deadline and an attachment says another), describe it in one English sentence in "Deadline conflict", naming both dates and both sources. Do not silently pick one. Different dates for different things (an application deadline and an interview date) are not a conflict. If there is no conflict, write "None".
 - If the email says it corrects, extends or replaces an earlier notice, say so in "Detailed summary" and give only the new date in "Deadline or important date".
