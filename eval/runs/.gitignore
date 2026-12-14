@@ -1,0 +1,4 @@
+# Saved runs can hold message_uids from a real inbox (--db). Share a demo run with git add -f.
+*
+!.gitignore
+!.gitkeep

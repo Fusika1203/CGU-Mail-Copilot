@@ -148,13 +148,14 @@ def main() -> int:
     label = args.label or commit
     print(f"run {label} | code {commit} | {len(questions)} questions ({args.split}"
           f"{', verified only' if args.verified_only else ''}) | {len(emails)} emails | today {today}\n")
-    head = f"{'lang':<5}{'n':>4}{'hit@5':>14}{'hit@10':>8}{'MRR@10':>8}{'no-match recall':>18}{'no-match on answerable':>24}{'avg returned':>14}"
+    head = f"{'lang':<5}{'n':>4}{'hit@5':>14}{'hit@10':>8}{'MRR@10':>8}{'no-match recall':>18}{'precision':>11}{'no-match on answerable':>24}{'avg returned':>14}"
     print(head)
     for lang in sorted(table, key=lambda x: LANGS.index(x) if x in LANGS else 9):
         r = table[lang]
         fmt = lambda v: "-" if v is None else f"{v:.2f}"
         print(f"{lang:<5}{r['questions']:>4}{fmt(r['hit@5']):>7} ({r['hit@5_count']:>5}){fmt(r['hit@10']):>8}"
               f"{fmt(r['mrr@10']):>8}{fmt(r['no_match_recall']):>10} ({r['no_match_recall_count']:>5})"
+              f"{fmt(r['no_match_precision']):>11}"
               f"{r['no_match_on_answerable']:>24}{r['avg_returned']:>14}")
 
     if args.failures:
