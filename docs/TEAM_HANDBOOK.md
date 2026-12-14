@@ -77,6 +77,7 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | Stricter deadline-change rules ([DL-1](#dl-1)); the digest preview labels the newer email it adds | Fusika | #17 |
 | The Inbox lists the newest first, with a sort menu; the fetch log behind "Show details"; plainer Settings text | Fusika | #17 |
 | Vietnamese search uses pairs of syllables ([RET-1](#ret-1), [RET-3](#ret-3)); "No mandatory action" is no longer a to-do; the summary prompt converts ROC dates in every field | Fusika | `fix/vietnamese-search` |
+| Search reads every date format in the ROC-1 list (25 of 25, was 11), including `民國115年`, `115.12.15`, ranges, Chinese numerals, `Dec. 15` and Thai months; "What is due on 15 December?" finds #1 and #11 ([RET-2](#ret-2)) | Fusika | `fix/ret-2-roc-dates` |
 | Attachments: PDFs are read page by page, so scanned and poster pages reach the vision model ([FETCH-4](#por-next)); PyMuPDF replaces pypdf; `.doc`, `.odt` and `.pptx` are read; CGU AIR rate limits are waited out instead of losing the poster; Chinese left in a reading-language field is rewritten with one short extra call; Vietnamese summaries use one fixed word per office and study term | Fusika | `fix/vietnamese-search` |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
@@ -211,6 +212,7 @@ Leads come from slide 2. Owners are suggestions: swap if it suits you better, bu
 - **Where:** [retrieval.py](../backend/services/retrieval.py) `extract_date_signals` ([L491-L557](../backend/services/retrieval.py#L491-L557), mainly L514 and L523) and the weak-match rule in `_score_document` ([L873-L903](../backend/services/retrieval.py#L873-L903)).
 - **Fix:** replace `\b` with `(?<!\d)` before ROC years, and accept 4-digit years before `年`. Do not count month names as search words, and count a matched topic such as "deadline" as a match.
 - **Done when:** "What is due on 15 December?" returns emails #1 and #11 (the correction mentions the old date), and every format in HengB's list ([ROC-1](#hengb-next)) has a test.
+- **Done on `fix/ret-2-roc-dates`.** `eval/check_dates.py` gives 25 of 25 (was 11). The words of a date in the question ("December", "15", "2026") are no longer search words, and an email whose deadline field holds the asked date counts as answering "deadline" or "截止". On the golden set, Thai hit@5 goes from 9/11 to 10/11 (the `15 ธ.ค.` question); other languages are unchanged. On a 736-email inbox, "What is due on December 20?" now returns the same 3 emails as `2026-12-20` (it returned none), and wrong years such as 2012 from `12/15-12/19` are gone.
 
 <a id="ret-3"></a>
 #### RET-3 · Vietnamese questions return too many emails · Now
@@ -311,7 +313,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 - **Still open:**
   1. Thai matches **only** through the hand-written groups. Other words find nothing. Examples: `ต่ออายุบัตรถิ่นที่อยู่` (renew the residence permit) and `ปิดปรับปรุงระบบ` (system maintenance).
   2. Short Thai words match inside longer ones, as in the tuition example in [RET-3](#ret-3).
-  3. Thai dates such as `15 ธันวาคม 2569` are not recognized.
+  3. ~~Thai dates such as `15 ธันวาคม 2569` are not recognized.~~ Done with RET-2: Thai month names and abbreviations, Buddhist years minus 543.
 - **Where:** `_tokenize` skips Thai on purpose ([L295-L296](../backend/services/retrieval.py#L295-L296)), `CONCEPT_GROUPS` ([L78-L137](../backend/services/retrieval.py#L78-L137)), `extract_date_signals` ([L491](../backend/services/retrieval.py#L491)).
 - **Fix:** read Thai month names, and subtract 543 from Buddhist years (2569 is 2026). Then split Thai into words with PyThaiNLP (`newmm`), or keep adding words to the groups if there is no time. Measure before choosing.
 - **Work with Fusika:** RET-1 and RET-4 change the same function. Fusika merges RET-1 first.

@@ -135,6 +135,8 @@ CONCEPT_GROUPS: tuple[tuple[str, ...], ...] = (
         "toàn bộ trường", "校園", "全校",
     ),
 )
+# Questions about this topic are answered by an email whose deadline is the asked date.
+DEADLINE_CONCEPT = CONCEPT_GROUPS[0]
 
 
 def _days_ahead(first: int, last: int):
@@ -487,6 +489,61 @@ def _safe_date(year: int, month: int, day: int) -> str | None:
         return None
 
 
+ENGLISH_MONTHS = {
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8,
+    "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+THAI_MONTHS = {
+    name: number
+    for number, names in enumerate([
+        ("มกราคม", "ม.ค."), ("กุมภาพันธ์", "ก.พ."), ("มีนาคม", "มี.ค."), ("เมษายน", "เม.ย."),
+        ("พฤษภาคม", "พ.ค."), ("มิถุนายน", "มิ.ย."), ("กรกฎาคม", "ก.ค."), ("สิงหาคม", "ส.ค."),
+        ("กันยายน", "ก.ย."), ("ตุลาคม", "ต.ค."), ("พฤศจิกายน", "พ.ย."), ("ธันวาคม", "ธ.ค."),
+    ], 1)
+    for name in names
+}
+
+
+def _month_alternation(names: Iterable[str]) -> str:
+    # Longest first, so "december" wins over "dec" and "มี.ค." over "ม.ค.".
+    forms = {unicodedata.normalize("NFKC", n) for n in names}
+    return "|".join(re.escape(n) for n in sorted(forms, key=len, reverse=True))
+
+
+_EN_MONTH_PATTERN = _month_alternation(ENGLISH_MONTHS)
+_TH_MONTH_PATTERN = _month_alternation(THAI_MONTHS)
+_TH_MONTH_NUMBER = {unicodedata.normalize("NFKC", k): v for k, v in THAI_MONTHS.items()}
+_ZH_DIGITS = {"〇": 0, "零": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_ZH_NUMERAL = "[〇零一二兩三四五六七八九十百]"
+
+
+def _zh_number(text: str) -> int | None:
+    """一百一十五 -> 115, 十二 -> 12, 一一五 -> 115 (digit by digit)."""
+    if not any(ch in "十百" for ch in text):
+        digits = [_ZH_DIGITS.get(ch) for ch in text]
+        return None if None in digits else int("".join(map(str, digits)))
+    total = current = 0
+    for ch in text:
+        if ch in _ZH_DIGITS:
+            current = _ZH_DIGITS[ch]
+        elif ch == "十":
+            total += (current or 1) * 10
+            current = 0
+        elif ch == "百":
+            total += (current or 1) * 100
+            current = 0
+    return total + current
+
+
+def _year_before_nian(year: int, digits: int) -> int | None:
+    """The year written before 年: a ROC year (115 -> 2026) or a Gregorian one (2026)."""
+    if digits >= 4:
+        return year if 1900 <= year <= 2100 else None
+    return year + 1911
+
+
 @lru_cache(maxsize=50_000)
 def extract_date_signals(text: str) -> DateSignals:
     """Extract ISO and month/day signals from EN/VI/ZH/ROC date formats."""
@@ -510,19 +567,41 @@ def extract_date_signals(text: str) -> DateSignals:
 
     for match in re.finditer(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", lowered):
         add(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    # 2026.12.15, and ROC 115.12.15 or 115/12/15. Neither side may continue the number,
+    # so version numbers and addresses (1.12.3, 192.168.1.15) are not dates.
+    for match in re.finditer(r"(?<![\d.])(20\d{2})\.(\d{1,2})\.(\d{1,2})(?!\d|\.\d)", lowered):
+        add(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    for match in re.finditer(r"(?<![\d./])(1\d{2})([./])(\d{1,2})\2(\d{1,2})(?!\d|[./]\d)", lowered):
+        add(int(match.group(1)) + 1911, int(match.group(3)), int(match.group(4)))
 
-    for match in re.finditer(r"\b(\d{2,3})年\s*(\d{1,2})月\s*(\d{1,2})日", source):
-        roc_year = int(match.group(1))
-        add(roc_year + 1911 if roc_year < 1911 else roc_year, int(match.group(2)), int(match.group(3)))
+    # 115年12月15日 and 2026年12月15日, also right after Chinese text (民國115年, 至115年).
+    # A range keeps the year of its start: 115年12月1日起至12月15日, 115年12月15日至19日.
+    zh_range = r"(?:[^\d年月日]{0,8}?(?:至|到|~|-|—)\s*(?:(\d{1,2})月\s*)?(\d{1,2})日)?"
+    for match in re.finditer(r"(?<!\d)(\d{2,4})年\s*(\d{1,2})月\s*(\d{1,2})日" + zh_range, source):
+        year = _year_before_nian(int(match.group(1)), len(match.group(1)))
+        if year is None:
+            continue
+        month = int(match.group(2))
+        add(year, month, int(match.group(3)))
+        if match.group(5):
+            end_month = int(match.group(4) or month)
+            add(year + (1 if end_month < month else 0), end_month, int(match.group(5)))
+    # Written in Chinese numerals, as in formal letters: 一百一十五年十二月十五日.
+    for match in re.finditer(rf"(?:({_ZH_NUMERAL}{{1,5}})年)?({_ZH_NUMERAL}{{1,3}})月({_ZH_NUMERAL}{{1,3}})日", source):
+        year = _zh_number(match.group(1)) if match.group(1) else None
+        month, day = _zh_number(match.group(2)), _zh_number(match.group(3))
+        if month and day:
+            add(_year_before_nian(year, len(str(year))) if year else None, month, day)
 
     for match in re.finditer(r"(?<!\d)(\d{1,2})月\s*(\d{1,2})日", source):
         add(None, int(match.group(1)), int(match.group(2)))
 
     # DD/MM[/YYYY] and DD-MM[-YYYY]. ISO dates were already captured above;
     # requiring a non-digit on the left prevents starting at the ISO month.
-    for match in re.finditer(r"(?<!\d)(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?(?!\d)", lowered):
-        first, second = int(match.group(1)), int(match.group(2))
-        year_text = match.group(3)
+    # The year needs the same separator, so "12/15-12/19" is two days, not 2012.
+    for match in re.finditer(r"(?<!\d)(\d{1,2})([/-])(\d{1,2})(?:\2(\d{2,4}))?(?!\d)", lowered):
+        first, second = int(match.group(1)), int(match.group(3))
+        year_text = match.group(4)
         year = int(year_text) if year_text else None
         if year is not None and year < 100:
             year += 2000
@@ -535,16 +614,20 @@ def extract_date_signals(text: str) -> DateSignals:
             day, month = first, second
         add(year, month, day)
 
-    months = {
-        "january": 1, "february": 2, "march": 3, "april": 4,
-        "may": 5, "june": 6, "july": 7, "august": 8,
-        "september": 9, "october": 10, "november": 11, "december": 12,
-    }
-    month_pattern = "|".join(months)
-    for match in re.finditer(rf"\b({month_pattern})\s+(\d{{1,2}})(?:,?\s+(20\d{{2}}))?\b", lowered):
+    # December 15, Dec. 15th, 2026, 15 Dec 2026.
+    months = ENGLISH_MONTHS
+    month_pattern = _EN_MONTH_PATTERN
+    for match in re.finditer(rf"\b({month_pattern})\b\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(20\d{{2}}))?\b", lowered):
         add(int(match.group(3)) if match.group(3) else None, months[match.group(1)], int(match.group(2)))
-    for match in re.finditer(rf"\b(\d{{1,2}})\s+({month_pattern})(?:\s+(20\d{{2}}))?\b", lowered):
+    for match in re.finditer(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({month_pattern})\b\.?(?:,?\s+(20\d{{2}}))?\b", lowered):
         add(int(match.group(3)) if match.group(3) else None, months[match.group(2)], int(match.group(1)))
+
+    # Thai: 15 ธันวาคม 2569, 15 ธ.ค. Buddhist years are 543 ahead (2569 is 2026).
+    for match in re.finditer(rf"(?<!\d)(\d{{1,2}})\s*({_TH_MONTH_PATTERN})\s*(?:(?:พ\.ศ\.|ค\.ศ\.)\s*)?(\d{{4}})?(?!\d)", source):
+        year = int(match.group(3)) if match.group(3) else None
+        if year is not None and year >= 2400:
+            year -= 543
+        add(year, _TH_MONTH_NUMBER[match.group(2)], int(match.group(1)))
 
     for match in re.finditer(r"(?<!\d)(?:ngày\s+)?(\d{1,2})(?:\s+tháng\s+|[/-])(\d{1,2})(?:\s+năm\s+(20\d{2}))?", lowered):
         add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
@@ -555,6 +638,20 @@ def extract_date_signals(text: str) -> DateSignals:
         add(int(match.group(3)) if match.group(3) else None, int(match.group(2)), int(match.group(1)))
 
     return DateSignals(frozenset(full_dates), frozenset(month_days))
+
+
+def _date_words(signals: DateSignals) -> set[str]:
+    """Words that only spell a date found in the text: month names and its numbers."""
+    numbers: set[int] = set()
+    for value in signals.full_dates:
+        year = int(value[:4])
+        numbers.update({year, year - 1911, year + 543})
+    for value in signals.month_days:
+        numbers.update({int(value[:2]), int(value[3:])})
+    words = set(ENGLISH_MONTHS)
+    for n in numbers:
+        words.update({str(n), f"{n:02d}", *(f"{n}{suffix}" for suffix in ("st", "nd", "rd", "th"))})
+    return words
 
 
 def _relative_window(query: str, today: date) -> tuple[set[date], set[str]]:
@@ -608,6 +705,11 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
         expanded_terms.update(_tokenize(phrase))
     expanded_terms.difference_update(original_terms)
     explicit_dates = extract_date_signals(query)
+    if explicit_dates.month_days:
+        # The date is its own signal. Its words ("December", "15", "2026") would only
+        # count as search words that no summary contains, since summaries write
+        # 2026-12-15, and the weak-match rule would then drop the right email.
+        original_terms = set(original_terms) - _date_words(explicit_dates)
 
     return QueryFeatures(
         normalized=normalized,
@@ -779,6 +881,7 @@ def _score_document(
     matched_original_terms: set[str] = set()
     matched_original_phrases: set[str] = set()
     matched_date = False
+    deadline_on_date = False
     exact_matches = 0
     strong_match = False
 
@@ -846,6 +949,7 @@ def _score_document(
                 core_signals.add(f"date:{value}")
             matched_fields.add(field_name)
             matched_date = True
+            deadline_on_date = deadline_on_date or field_name == "deadline"
             exact_matches += len(full_date_matches)
             strong_match = strong_match or field_name in STRONG_FIELDS
         elif month_day_matches:
@@ -855,11 +959,16 @@ def _score_document(
                 core_signals.add(f"month-day:{value}")
             matched_fields.add(field_name)
             matched_date = True
+            deadline_on_date = deadline_on_date or field_name == "deadline"
             exact_matches += len(month_day_matches)
             strong_match = strong_match or field_name in STRONG_FIELDS
 
     if not matched_terms:
         return None
+    # "What is due on 15 December?" is answered by an email whose deadline is that day,
+    # even when it never says "deadline" (即日起至115年12月15日止).
+    if deadline_on_date and DEADLINE_CONCEPT in features.active_concepts:
+        matched_original_phrases.update(features.original_phrases & _group_forms(DEADLINE_CONCEPT))
 
     # Coverage rewards candidates matching several distinct query concepts.
     score += min(len(core_signals), 6) * 0.75
