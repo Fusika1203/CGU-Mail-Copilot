@@ -312,6 +312,32 @@ def test_endpoint_uses_the_digest_model_from_settings():
     assert models == ["gpt-6.1-sol"]
 
 
+def test_prompt_states_todays_date():
+    # ASK-1: "Must do" and the weekly plan need today's date, as Ask AI already has.
+    from datetime import date
+    assert "Today's date: 2026-12-14." in digest_mod._build_prompt(_req(), "ctx", today=date(2026, 12, 14))
+    assert f"Today's date: {date.today().isoformat()}." in digest_mod._build_prompt(_req(), "ctx")
+
+
+def test_endpoint_sends_todays_date_to_the_model():
+    from datetime import date
+    prompts = []
+
+    class Recording(_FakeCompletions):
+        def create(self, **kw):
+            prompts.append(kw["messages"][-1]["content"])
+            return super().create(**kw)
+
+    client = _FakeClient("ok")
+    client.chat.completions = Recording("ok")
+
+    def run():
+        digest_mod.get_llm_client = lambda: client
+        return digest_mod.generate_digest(_req())
+    _with_temp_db_and_client("ok", [_summary("High")], run)
+    assert len(prompts) == 1 and f"Today's date: {date.today().isoformat()}." in prompts[0]
+
+
 def test_endpoint_success_returns_ids_and_count():
     resp = _with_temp_db_and_client(
         "ok", [_summary("High"), _summary("Low"), _summary("Medium")],
