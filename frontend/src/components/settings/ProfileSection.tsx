@@ -1,26 +1,8 @@
 import { useState } from 'react';
 import { RotateCcw, ShieldAlert } from 'lucide-react';
-import type { StudentProfile, DegreeLevel, StudyStage, ChineseLevel } from '../../lib/settings';
+import { CHINESE_OPTIONS, DEGREE_OPTIONS, STAGE_OPTIONS, type StudentProfile } from '../../lib/settings';
 import { Button, Card, Field, Grid, Select, TagInput, TextInput, Toggle } from './ui';
 import { C } from './theme';
-
-const DEGREES: { value: DegreeLevel; label: string }[] = [
-  { value: "Bachelor's", label: "Bachelor's" },
-  { value: "Master's", label: "Master's" },
-  { value: 'PhD', label: 'PhD' },
-  { value: 'Exchange / visiting', label: 'Exchange / visiting' },
-];
-const STAGES: { value: StudyStage; label: string }[] = [
-  { value: 'Coursework', label: 'Coursework' },
-  { value: 'Thesis / research', label: 'Thesis / research' },
-  { value: 'Graduating this semester', label: 'Graduating this semester' },
-];
-const CHINESE: { value: ChineseLevel; label: string }[] = [
-  { value: 'None', label: 'None' },
-  { value: 'Basic', label: 'Basic' },
-  { value: 'Intermediate', label: 'Intermediate' },
-  { value: 'Fluent', label: 'Fluent' },
-];
 
 export default function ProfileSection({ profile, onChange, onReset }: {
   profile: StudentProfile;
@@ -47,17 +29,17 @@ export default function ProfileSection({ profile, onChange, onReset }: {
       >
         <Grid>
           <Field label="Degree" htmlFor="pf-degree">
-            <Select id="pf-degree" value={profile.degree_level} options={DEGREES} onChange={v => set('degree_level', v)} />
+            <Select id="pf-degree" value={profile.degree_level} options={DEGREE_OPTIONS} onChange={v => set('degree_level', v)} />
           </Field>
           <Field label="Study stage" htmlFor="pf-stage" helper="Thesis stage makes advisor and defense emails weigh more.">
-            <Select id="pf-stage" value={profile.study_stage} options={STAGES} onChange={v => set('study_stage', v)} />
+            <Select id="pf-stage" value={profile.study_stage} options={STAGE_OPTIONS} onChange={v => set('study_stage', v)} />
           </Field>
           <Field label="Department or program" htmlFor="pf-program">
             <TextInput id="pf-program" value={profile.program} maxLength={120} placeholder="e.g. Department of Artificial Intelligence"
               onChange={e => set('program', e.target.value)} />
           </Field>
           <Field label="Traditional Chinese reading level" htmlFor="pf-chinese">
-            <Select id="pf-chinese" value={profile.chinese_level} options={CHINESE} onChange={v => set('chinese_level', v)} />
+            <Select id="pf-chinese" value={profile.chinese_level} options={CHINESE_OPTIONS} onChange={v => set('chinese_level', v)} />
           </Field>
         </Grid>
 

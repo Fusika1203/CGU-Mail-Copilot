@@ -254,6 +254,76 @@ def test_vietnamese_questions_on_the_demo_inbox():
     assert ask("Làm sao để xin thẻ gửi xe trong trường?") == []
 
 
+def test_chinese_question_searches_pairs_of_characters():
+    # RET-1: the question is cut at question words, and concept phrases are taken out first.
+    assert retrieval._chinese_runs("校務行政系統什麼時候暫停服務") == ["校務行政系統", "暫停服務"]
+    assert retrieval._chinese_runs("12月15日要交什麼") == []
+    assert retrieval._chinese_runs("會延長嗎") == ["延長"] and retrieval._chinese_runs("會議在哪裡") == ["會議"]
+    features = build_query_features("宿舍申請什麼時候截止？")
+    assert [topic.concept for topic in features.topics] == [
+        index for index, group in enumerate(retrieval.CONCEPT_GROUPS) if "宿舍" in group
+    ]
+    # A Latin word next to Chinese is a word of its own, in the question and in a subject.
+    assert "ai" in build_query_features("有沒有生成式AI醫療影像的演講？").original_terms
+    assert normalize_text("2026全國AI創新競賽") == "2026全國 ai 創新競賽"
+
+
+def test_chinese_questions_on_the_demo_inbox():
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    assert ask("宿舍申請什麼時候截止？")[0] == 3  # found nothing before
+    assert ask("校務行政系統什麼時候暫停服務？") == [8]  # found nothing before
+    assert ask("口試委員名單要什麼時候繳交？")[0] == 12
+    assert ask("外籍生申請宿舍有優先嗎？")[0] == 3
+    assert ask("圖書館的wifi密碼是什麼？") == []
+    assert ask("學費什麼時候要繳？") == []
+
+
+def test_unrelated_emails_are_not_returned():
+    # RET-3: an email must be about the question, not only share a word with it.
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    for question in [
+        # #7 only says "if you want an internship after graduation" in its next step.
+        "When is the graduation ceremony?", "Lễ tốt nghiệp tổ chức vào ngày nào?", "畢業典禮是哪一天？", "งานรับปริญญาจัดวันไหน",
+        # #8 is the "campus" admin system.
+        "How do I apply for a campus parking permit?", "Làm sao để xin thẻ gửi xe trong trường?", "校園停車證要怎麼申請？", "ขอบัตรจอดรถในมหาลัยยังไง",
+        "How do I connect to the campus VPN?", "When is the swimming class?",
+        "ต้องจ่ายค่าเทอมเมื่อไหร่",  # tuition holds the Thai word for semester
+    ]:
+        assert ask(question) == [], (question, ask(question))
+    # Broad words still work when the question has nothing else.
+    assert 2 in ask("When can I register for next semester's courses?")
+    # A plural finds the singular.
+    assert set(ask("Are there any scholarships?")) == {1, 11}
+
+
+def test_a_passing_mention_counts_only_when_no_email_is_about_the_topic():
+    about, mention = _email(500), _email(501)
+    for email, subject in ((about, "Parking rules"), (mention, "Open day")):
+        email.update({key: "" for key in email if isinstance(email[key], str)})
+        email.update({"summary": "Priority: Low", "subject": subject, "priority": "Low"})
+    mention["detailed_summary"] = "The open day is on the lawn. Parking is free that day."
+    assert [c.email["id"] for c in retrieve_emails([about, mention, *CORPUS], "Where is the parking?", 5)] == [500]
+    assert [c.email["id"] for c in retrieve_emails([mention, *CORPUS], "Where is the parking?", 5)] == [501]
+    # With a second topic that no email has, a mention is not enough.
+    assert retrieve_emails([mention, *CORPUS], "Where is the motorcycle parking?", 5) == []
+
+
+def test_the_topic_comes_first_inside_a_time_window():
+    # Everything dated this month still counts, but not before what the question is about.
+    emails = _demo_inbox()
+    ids = [c.email["id"] for c in retrieve_emails(
+        emails, "Do I have any dormitory housing paperwork due this month?", 10, today=date(2026, 12, 11))]
+    assert ids[0] == 3 and len(ids) > 1, ids
+
+
 def test_vietnamese_accents_tell_single_syllables_apart():
     # Alone, a syllable keeps its accents: "đóng" (pay) is not "đông" (winter).
     winter = _email(400, summary=_summary(vi="Văn phòng đóng cửa trong kỳ nghỉ đông."))
@@ -293,6 +363,14 @@ def test_english_follow_up_names_no_topic_of_its_own():
         "When is the deadline?", "What documents do I need?", "How do I apply?", "When?", "Who should I contact?",
         "What about the scholarship?", "Where do I submit it?", "Can I go there by bus?", "And next week?", "Deadline?",
     ]:
+        assert is_follow_up(question), question
+
+
+def test_chinese_and_thai_follow_ups():
+    # Every Chinese and Thai question used to count as a follow-up, so it was joined to the last one.
+    for question in ["宿舍申請什麼時候截止？", "圖書館在哪裡？", "這週要交什麼？", "ทุนปิดรับสมัครวันไหน", "Ngày 15/12 phải nộp những gì?"]:
+        assert not is_follow_up(question), question
+    for question in ["那宿舍呢？", "什麼時候截止？", "它要交什麼文件？", "需要準備哪些文件？", "下週呢？", "หมดเขตวันไหน", "And next week?"]:
         assert is_follow_up(question), question
 
 
@@ -508,6 +586,10 @@ class _FakeCompletions:
             return _FakeResponse("The operation is on July 19.")
         if self.mode == "uncited":
             return _FakeResponse("The operation is on July 19.")
+        if self.mode == "no-answer":
+            return _FakeResponse("**NO_ANSWER** The ceremony is on June 5. [Email #158]")
+        if self.mode == "no-answer-on-retry":
+            return _FakeResponse("The emails do not say." if len(self.calls) == 1 else "NO_ANSWER")
         if self.mode == "bad-citation":
             return _FakeResponse("The operation is on July 19. [Email #999]")
         return _FakeResponse("The operation is on July 19, 2026. [Email #158]")
@@ -592,6 +674,31 @@ def test_endpoint_no_match_does_not_call_llm():
     assert response.email_ids_used == []
     assert response.retrieval == []
     assert client.completions.calls == []
+
+
+def test_endpoint_says_when_the_emails_do_not_answer():
+    # RET-3: the search found an email on a neighbouring topic, and the model says it is no answer.
+    response, client = _run_endpoint("no-answer", _request(language="English"))
+    assert response.retrieval_status == "no_answer"
+    assert response.answer == chat_mod.NO_ANSWER_MESSAGES["English"]  # nothing the model added is shown
+    assert response.email_ids_used == [158] and len(client.completions.calls) == 1
+    prompt = client.completions.calls[0]["messages"][0]["content"]
+    assert "reply with the single word NO_ANSWER" in prompt
+    # "The emails do not say" has no citation: the reminder offers NO_ANSWER instead of an error.
+    response, client = _run_endpoint("no-answer-on-retry", _request())
+    assert response.retrieval_status == "no_answer" and len(client.completions.calls) == 2
+    assert "NO_ANSWER" in client.completions.calls[1]["messages"][2]["content"]
+    assert set(chat_mod.NO_ANSWER_MESSAGES) == set(chat_mod.NO_MATCH_MESSAGES)
+
+
+def test_no_answer_must_lead_the_reply_and_is_for_ask_ai_only():
+    from backend.services.citations import complete_with_citations, is_no_answer
+    assert is_no_answer("NO_ANSWER") and is_no_answer(" `no_answer`.") and is_no_answer("NO ANSWER")
+    assert not is_no_answer("The deadline is 2026-12-29. [Email #3] NO_ANSWER for the fee.")
+    assert not is_no_answer("") and not is_no_answer("No answers are given yet.")
+    completions = _FakeCompletions("no-answer-on-retry")
+    complete_with_citations(lambda messages: completions.create(messages=messages).choices[0].message.content, "prompt", {158})
+    assert "NO_ANSWER" not in completions.calls[1]["messages"][2]["content"]  # the Digest
 
 
 def test_endpoint_follow_up_uses_previous_topic_and_ids():

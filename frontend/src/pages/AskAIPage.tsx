@@ -37,8 +37,10 @@ interface AskAIPageProps {
 }
 
 interface RetrievalMatch { email_id: number; score: number; matched_terms: string[]; matched_fields: string[] }
-interface ConversationTurn { question: string; answer: string; emailIdsUsed: number[]; status: 'matched' | 'no_match' }
-type RequestState = 'idle' | 'matched' | 'no_match' | 'error';
+interface ConversationTurn { question: string; answer: string; emailIdsUsed: number[]; status: AnswerStatus }
+/** no_match: the search found nothing. no_answer: the AI read the closest emails and none answers. */
+type AnswerStatus = 'matched' | 'no_match' | 'no_answer';
+type RequestState = 'idle' | AnswerStatus | 'error';
 
 // Conversation memory persists to sessionStorage: it survives a refresh but not closing the tab.
 // Only successful answers are stored, so a refresh never lands on a stale error.
@@ -151,7 +153,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
       const nextAnswer = body.answer || 'No answer returned.';
       const nextIds: number[] = body.email_ids_used || [];
       const nextRetrieval: RetrievalMatch[] = body.retrieval || [];
-      const status: 'matched' | 'no_match' = body.retrieval_status === 'no_match' ? 'no_match' : 'matched';
+      const status: AnswerStatus = body.retrieval_status === 'no_match' || body.retrieval_status === 'no_answer' ? body.retrieval_status : 'matched';
       const nextTurns = [...turns, { question: trimmed, answer: nextAnswer, emailIdsUsed: nextIds, status }].slice(-MEMORY_TURNS);
       setAnswer(nextAnswer); setEmailIdsUsed(nextIds); setRetrieval(nextRetrieval); setRequestState(status); setTurns(nextTurns);
       saveAskAISession({ turns: nextTurns, answer: nextAnswer, emailIdsUsed: nextIds, retrieval: nextRetrieval, requestState: status });
@@ -263,14 +265,16 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
             </section>
           )}
 
-          {requestState === 'no_match' && answer && (
+          {(requestState === 'no_match' || requestState === 'no_answer') && answer && (
             <section ref={answerRef} className="surface surface-pad ask-answer" aria-live="polite">
               <div className="ask-nomatch">
                 <FileSearch size={22} aria-hidden="true" />
                 <div>
-                  <h2 className="surface-title">No saved email matches closely enough</h2>
+                  <h2 className="surface-title">{requestState === 'no_answer' ? 'Your saved emails do not answer this' : 'No saved email matches closely enough'}</h2>
                   <p className="ask-nomatch-text">{answer}</p>
-                  <p className="hint">Add an office, a topic, a date, or a few words from the subject. Short Thai or Chinese questions match less well than longer ones.</p>
+                  <p className="hint">{requestState === 'no_answer'
+                    ? 'The notice may not be fetched yet, or CGU may not have announced it by email.'
+                    : 'Add an office, a topic, a date, or a few words from the subject. Thai questions match less well when they use uncommon words.'}</p>
                   <button type="button" className="btn btn-sm" style={{ marginTop: 12 }} onClick={focusQuestion}>Edit question</button>
                 </div>
               </div>
@@ -305,7 +309,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
                     <p className="ask-history-q">{turn.question}</p>
                     <p className="ask-history-a">{turn.answer.replace(/\[Email\s+#(\d+)\]/gi, '#$1').slice(0, 240)}{turn.answer.length > 240 ? '…' : ''}</p>
                     <span className="hint num" style={{ marginTop: 4, display: 'block' }}>
-                      {turn.status === 'matched' ? `${turn.emailIdsUsed.length} ${turn.emailIdsUsed.length === 1 ? 'source' : 'sources'}` : 'No matching email'}
+                      {turn.status === 'matched' ? `${turn.emailIdsUsed.length} ${turn.emailIdsUsed.length === 1 ? 'source' : 'sources'}` : turn.status === 'no_answer' ? 'No answer in your emails' : 'No matching email'}
                     </span>
                   </li>
                 ))}
@@ -332,7 +336,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
                       className={`source surface g-${type.group} ${highlightedSourceId === email.id ? 'is-highlighted' : ''}`}>
                       <div className="source-top">
                         <span className="num">#{email.id} · {type.label}</span>
-                        <span className={`source-rel ${citedIds.has(email.id) ? 'is-cited' : ''}`}>{citedIds.has(email.id) ? 'Cited' : 'Read, not cited'} · {relevanceLabel(index)}</span>
+                        <span className={`source-rel ${citedIds.has(email.id) ? 'is-cited' : ''}`}>{requestState === 'no_answer' ? 'Closest topic' : `${citedIds.has(email.id) ? 'Cited' : 'Read, not cited'} · ${relevanceLabel(index)}`}</span>
                       </div>
                       <p className="source-title"><Seal priority={email.priority} size="sm" /> <span><NoBreakDates text={email.subjectEN || email.subject} /></span></p>
                       {email.subjectEN && email.subjectEN !== email.subject && <p className="source-orig" lang="zh-Hant">{email.subject}</p>}

@@ -73,7 +73,7 @@ Open **Settings** with the gear button in the bottom-left corner of the sidebar.
 
 Settings are saved per computer in `data/settings.json`, which git ignores, so each teammate can experiment with their own prompt. The safety rule and the output format stay locked in `backend/services/prompts.py`, because the inbox parses those exact fields; the sample prompt there is the team default.
 
-The profile is sent to CGU AIR inside every prompt, so keep student IDs and phone numbers out of it.
+On the first run, the app asks for your reading language, degree and a short profile. The profile is sent to CGU AIR inside every prompt, so keep student IDs and phone numbers out of it.
 
 ## Demo data
 
