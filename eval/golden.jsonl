@@ -13,7 +13,7 @@
 {"qid": "q05", "lang": "en", "question": "Do I need to renew my ARC before the winter break?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
 {"qid": "q05", "lang": "zh", "question": "寒假前需要辦居留證展延嗎？", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
 {"qid": "q06", "lang": "en", "question": "Is there a talk about generative AI in medical imaging?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
-{"qid": "q06", "lang": "zh", "question": "有沒有生成式AI醫療影像的演講？", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q06", "lang": "zh", "question": "有沒有關於生成式AI應用在醫療影像的演講？", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
 {"qid": "q07", "lang": "en", "question": "When is the overseas internship info session?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
 {"qid": "q07", "lang": "zh", "question": "海外實習說明會是什麼時候？", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
 {"qid": "q08", "lang": "en", "question": "When will the university's administration system be down for maintenance?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
@@ -23,7 +23,7 @@
 {"qid": "q10", "lang": "en", "question": "What documents do I need for the scholarship application?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
 {"qid": "q10", "lang": "zh", "question": "申請獎學金需要準備哪些文件？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
 {"qid": "q11", "lang": "en", "question": "What do I need to submit on December 15?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
-{"qid": "q11", "lang": "zh", "question": "115年12月15日要交什麼？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "q11", "lang": "zh", "question": "12/15要交什麼東西？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
 {"qid": "u01", "lang": "en", "question": "When is the new student health check?", "expected": [], "split": "dev", "verified": true, "author": "Fusika"}
 {"qid": "u01", "lang": "zh", "question": "新生健康檢查是什麼時候？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
 {"qid": "u02", "lang": "en", "question": "When do I have to pay tuition?", "expected": [], "split": "dev", "verified": true, "author": "Fusika"}
