@@ -122,6 +122,24 @@ export const LANGUAGE_OPTIONS: { api: ApiLanguage; label: string }[] = [
   { api: 'Hindi', label: 'हिन्दी (Hindi)' },
 ];
 
+export const DEGREE_OPTIONS: { value: DegreeLevel; label: string }[] = [
+  { value: "Bachelor's", label: "Bachelor's" },
+  { value: "Master's", label: "Master's" },
+  { value: 'PhD', label: 'PhD' },
+  { value: 'Exchange / visiting', label: 'Exchange / visiting' },
+];
+export const STAGE_OPTIONS: { value: StudyStage; label: string }[] = [
+  { value: 'Coursework', label: 'Coursework' },
+  { value: 'Thesis / research', label: 'Thesis / research' },
+  { value: 'Graduating this semester', label: 'Graduating this semester' },
+];
+export const CHINESE_OPTIONS: { value: ChineseLevel; label: string }[] = [
+  { value: 'None', label: 'None' },
+  { value: 'Basic', label: 'Basic' },
+  { value: 'Intermediate', label: 'Intermediate' },
+  { value: 'Fluent', label: 'Fluent' },
+];
+
 export const RANGE_OPTIONS: { api: DigestRangeApi; label: string }[] = [
   { api: 'Today', label: 'Today' },
   { api: 'Last 3 days', label: 'Past 3 days' },

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, memo } from 'react';
 import type { Tab, Filters, Email, Priority, EmailType, Attachment } from './types';
 import AppNav from './components/AppNav';
+import WelcomeDialog from './components/WelcomeDialog';
 import { useThemePref } from './lib/theme';
 import InboxPage from './pages/InboxPage';
 import AskAIPageImpl from './pages/AskAIPage';
@@ -170,6 +171,15 @@ export default function App() {
 
   const settings = settingsEnv?.settings ?? FALLBACK_SETTINGS;
 
+  // First run: nothing is saved yet, so the prompts would describe a student who is not this one.
+  const [welcomeSkipped, setWelcomeSkipped] = useState(() => {
+    try { return localStorage.getItem('cgu_welcome_skipped') === '1'; } catch { return false; }
+  });
+  const skipWelcome = () => {
+    setWelcomeSkipped(true);
+    try { localStorage.setItem('cgu_welcome_skipped', '1'); } catch { /* asked again next time */ }
+  };
+
   // The Fetch page's auto-fetch switch saves just that one setting. Only offered once the
   // real settings are loaded, so it can never save the fallback defaults over them.
   const setAutoFetch = useCallback(async (on: boolean) => {
@@ -235,6 +245,14 @@ export default function App() {
 
   return (
     <div className="shell">
+      {settingsEnv && !settingsEnv.status.settings_file_exists && !welcomeSkipped && (
+        <WelcomeDialog envelope={settingsEnv} onSkip={skipWelcome}
+          onSave={async next => {
+            await saveSettings(next);
+            // The one step left before the app can read mail: Settings opens on Connection.
+            if (!settingsEnv.status.api_key_configured) openSettings();
+          }} />
+      )}
       <AppNav
         activeTab={activeTab}
         onTabChange={changeTab}
