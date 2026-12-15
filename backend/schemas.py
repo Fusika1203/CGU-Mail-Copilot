@@ -85,7 +85,9 @@ class RetrievalMatch(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     email_ids_used: list[int]
-    retrieval_status: Literal["matched", "no_match"] = "matched"
+    # no_match: the search found nothing, so the model was not called. no_answer: the model read
+    # the closest emails and none answers the question.
+    retrieval_status: Literal["matched", "no_match", "no_answer"] = "matched"
     retrieval: list[RetrievalMatch] = Field(default_factory=list)
 
 

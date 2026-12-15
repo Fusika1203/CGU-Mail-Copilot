@@ -68,6 +68,7 @@ page.on('request', async request => {
     try { chatRequests.push(JSON.parse(request.postData() || '{}')); } catch { chatRequests.push({}); }
     if (chatMode === 'error') { await sleep(300); return request.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ detail: 'CGU AIR returned an answer without citations.' }) }); }
     if (chatMode === 'nomatch') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'No saved email matches this question.', email_ids_used: [], retrieval: [], retrieval_status: 'no_match' }) });
+    if (chatMode === 'noanswer') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'None of your saved emails answers this question.', email_ids_used: firstId ? [firstId] : [], retrieval: [], retrieval_status: 'no_answer' }) });
     await sleep(400);
     return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({
       answer: `The activity takes place on 2026-07-19 [Email #${firstId}].`,
@@ -230,6 +231,14 @@ t5 = await text();
 check(t5.includes('No saved email matches closely enough'), 'No-match explanation');
 check(chatRequests[1]?.history?.length === 2, 'Follow-up sends conversation history', JSON.stringify(chatRequests[1]?.history));
 check(t5.includes('Earlier in this conversation'), 'Earlier turns listed');
+
+chatMode = 'noanswer';
+await page.click('.ask-submit');
+await sleep(500);
+t5 = await text();
+check(t5.includes('Your saved emails do not answer this'), 'No-answer explanation');
+if (firstId != null) check(t5.includes('Closest topic') && !t5.includes('Best match'), 'Closest emails are not shown as sources of an answer');
+await shot('03_ask_no_answer');
 
 chatMode = 'error';
 await page.click('.ask-submit');
