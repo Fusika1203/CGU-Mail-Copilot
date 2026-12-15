@@ -169,14 +169,25 @@ export function startWithin(email: Email): number {
   return email.priority === 'High' ? 21 : 7;
 }
 
+/** Days an urgent email without a date stays in "This week". It can never become overdue, so
+ *  without a limit every old one would stay there until marked done. */
+const UNDATED_DAYS = 14;
+
+function receivedWithin(email: Email, days: number, today: Date): boolean {
+  const t = new Date(email.receivedTime.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1'));
+  return !isNaN(t.getTime()) && Math.round((startOfDay(today) - startOfDay(t)) / DAY) <= days;
+}
+
 const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
 
 export function laneOf(email: Email, done: boolean, today = new Date()): LaneId {
   if (done) return 'done';
   const due = dueOf(email, today);
-  // Undated and for-information emails sit with "Later": "This week" and the badge only
-  // count things the student can act on and mark done.
-  if (!due || !requiresAction(email)) return 'later';
+  // For-information emails sit with "Later": "This week" and the badge only count things
+  // the student can act on and mark done.
+  if (!requiresAction(email)) return 'later';
+  // An urgent task without a date must be seen while it is new, then it moves to "Later".
+  if (!due) return email.priority === 'High' && receivedWithin(email, UNDATED_DAYS, today) ? 'week' : 'later';
   // A passed deadline that still asks for action is "Missed": its own calm place with a
   // recovery path, so "This week" only holds things that can still be done on time.
   if (due.days < 0) return 'missed';
