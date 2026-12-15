@@ -7,12 +7,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.deps import DB_PATH
 from backend.routers import chat, digest, emails, fetch, settings
+from backend.services.semantic import index_in_background
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     task = asyncio.create_task(fetch.auto_fetch_loop())
+    index_in_background(DB_PATH)  # vectors for emails saved before the search by meaning
     yield
     task.cancel()
 

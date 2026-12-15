@@ -94,6 +94,10 @@ Schools often change a deadline by sending a new email, and a body and its attac
 
 When an email is fetched, plain code looks for the card's deadline in the original text (subject, body, attachment text) and keeps the sentence it found. The card then shows **Verified** with that sentence. If the date is in none of them, or only in a picture that the vision model read, it shows **Check original**. Verified means that the date is written in the email, not that the notice itself is right. It costs no quota. Emails saved before this feature show no badge until they are summarized again.
 
+## Search in Ask AI
+
+Ask AI finds emails in two ways: by words (with synonyms and dates in English, Vietnamese, Chinese and Thai) and by meaning, so "Does the school give foreign students money?" finds the scholarship notice. For the second way, the summary of each saved email and each question are sent to CGU AIR, which returns a vector (model `bge-m3`). The vectors stay in your local database. If CGU AIR is not reachable, the search by words still works. The first start with many saved emails makes their vectors in the background (about half a minute for 700 emails).
+
 ## Data and secrets
 
 Never commit `.env`, `.venv/`, `data/`, any SQLite database, real email content or attachments, or `frontend/node_modules/`. Screenshots from `frontend/test_ui.mjs` go to `frontend/test_screenshots/`, which is ignored because they can show real inbox data.
@@ -101,7 +105,7 @@ Never commit `.env`, `.venv/`, `data/`, any SQLite database, real email content 
 ## Tests
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_semantic.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 cd frontend; npx tsc -b; npx eslint src
 ```

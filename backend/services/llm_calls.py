@@ -1,4 +1,4 @@
-"""Chat Completions calls that wait out CGU AIR's rate limits.
+"""CGU AIR calls that wait out CGU AIR's rate limits.
 
 CGU AIR (Mercury API) allows 2 requests at a time and 30 a minute per key. Over the
 limit it answers HTTP 429 with a Chinese message such as "同時進行的請求已達上限（2 個）"
@@ -28,6 +28,21 @@ def rate_limit_delay(error: BaseException, attempt: int) -> float | None:
     return min(30.0, 3.0 * 2**attempt)
 
 
+def _wait_out_rate_limits(create: Callable, max_wait: float, sleep: Callable[[float], None], kwargs: dict):
+    waited = 0.0
+    attempt = 0
+    while True:
+        try:
+            return create(**kwargs)
+        except Exception as error:
+            delay = rate_limit_delay(error, attempt)
+            if delay is None or waited + delay > max_wait:
+                raise
+            sleep(delay)
+            waited += delay
+            attempt += 1
+
+
 def create_chat_completion(
     client: Any,
     *,
@@ -36,18 +51,18 @@ def create_chat_completion(
     **kwargs: Any,
 ):
     """``client.chat.completions.create(**kwargs)``, retried on HTTP 429 for up to ``max_wait`` seconds."""
-    waited = 0.0
-    attempt = 0
-    while True:
-        try:
-            return client.chat.completions.create(**kwargs)
-        except Exception as error:
-            delay = rate_limit_delay(error, attempt)
-            if delay is None or waited + delay > max_wait:
-                raise
-            sleep(delay)
-            waited += delay
-            attempt += 1
+    return _wait_out_rate_limits(client.chat.completions.create, max_wait, sleep, kwargs)
+
+
+def create_embeddings(
+    client: Any,
+    *,
+    max_wait: float = 120.0,
+    sleep: Callable[[float], None] = time.sleep,
+    **kwargs: Any,
+):
+    """``client.embeddings.create(**kwargs)``, retried the same way."""
+    return _wait_out_rate_limits(client.embeddings.create, max_wait, sleep, kwargs)
 
 
 def is_transient_api_error(error: BaseException) -> bool:
