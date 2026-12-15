@@ -13,7 +13,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from backend.deps import CGU_API_KEY, PROJECT_DIR
+from backend.deps import PROJECT_DIR, cgu_api_key
 from backend.schemas import FetchRequest
 from backend.services.settings_store import load_settings
 
@@ -86,7 +86,7 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
             get_message_uid,
             init_database,
             save_summary_record,
-            summarize_selected_email,
+            summarize_and_check,
         )
         from utils import clean_text, get_attachment_names
 
@@ -94,9 +94,9 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
 
         import email_processor
 
-        # Show which models this process actually loaded, so a stale backend
-        # (e.g. still holding an old .env value) is visible in the live log.
-        emit("log", f"Models: text={email_processor.CGU_MODEL}, vision={email_processor.CGU_VISION_MODEL}")
+        # Which models this run uses (Settings > Connection > AI models).
+        from backend.services.model_routing import model_for
+        emit("log", f"Models: summary={model_for('summary')}, pictures={model_for('vision')}")
 
         emit("log", "Initializing database...")
         init_database()
@@ -179,11 +179,11 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
             progress = int((idx - 1) / len(to_process) * 88)
             emit("processing", f"[{idx}/{len(to_process)}] {subject}", progress)
             try:
-                summary = summarize_selected_email(item)
+                summary, deadline_check = summarize_and_check(item)
                 if not summary or not summary.strip():
                     emit("error", f"Empty summary for '{subject}' (LLM returned no content)")
                     continue
-                save_summary_record(item, uid, summary)
+                save_summary_record(item, uid, summary, deadline_check)
                 emit("success", f"Saved: {subject}", int(idx / len(to_process) * 90))
             except Exception as exc:
                 emit("error", f"Failed on '{subject}': {exc}")
@@ -213,13 +213,13 @@ def _mail_source():
     return "Apple Mail", get_latest_apple_mail_items
 
 
-def resummarize_email(message_uid: str) -> str:
+def resummarize_email(message_uid: str) -> tuple[str, str | None]:
     """Summarize one saved email again from the mail source, with the current prompt and settings.
 
-    Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary.
+    Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary and its deadline check.
     """
-    if not CGU_API_KEY:
-        raise HTTPException(status_code=503, detail="CGU_API_KEY is not set. Add it in .env and restart the backend.")
+    if not cgu_api_key():
+        raise HTTPException(status_code=503, detail="No CGU AIR key yet. Add it in Settings > Connection.")
     if not _FETCH_LOCK.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="A fetch is running. Try again when it finishes.")
     on_windows = sys.platform == "win32"
@@ -231,7 +231,7 @@ def resummarize_email(message_uid: str) -> str:
         root = str(PROJECT_DIR)
         if root not in sys.path:
             sys.path.insert(0, root)
-        from db_writer import get_message_uid, summarize_selected_email
+        from db_writer import get_message_uid, summarize_and_check
 
         source, get_mail_items = _mail_source()
         try:
@@ -244,10 +244,10 @@ def resummarize_email(message_uid: str) -> str:
                 status_code=404,
                 detail=f"This email is not in the newest {RESUMMARIZE_SCAN_LIMIT} {source} Inbox messages, so it cannot be read again.",
             )
-        summary = summarize_selected_email(item)
+        summary, deadline_check = summarize_and_check(item)
         if not summary or not summary.strip():
             raise HTTPException(status_code=502, detail="The AI returned an empty summary. The old summary is kept.")
-        return summary
+        return summary, deadline_check
     finally:
         if on_windows:
             pythoncom.CoUninitialize()
@@ -280,7 +280,7 @@ async def auto_fetch_loop() -> None:
         await asyncio.sleep(AUTO_FETCH_CHECK_SECONDS)
         try:
             fetch_settings = load_settings().fetch
-            if not fetch_settings.auto_fetch or not CGU_API_KEY:
+            if not fetch_settings.auto_fetch or not cgu_api_key():
                 continue
             now = time.monotonic()
             if last_started is not None and now - last_started < fetch_settings.auto_interval_minutes * 60:

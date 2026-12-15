@@ -7,6 +7,11 @@ export type ApiLanguage =
   | 'Vietnamese' | 'English' | 'Traditional Chinese' | 'Japanese' | 'Korean'
   | 'Thai' | 'Indonesian' | 'French' | 'German' | 'Hindi';
 export type DigestRangeApi = 'Today' | 'Last 3 days' | 'Last 7 days' | 'Last 30 days' | 'All';
+/** Jobs that each use one CGU AIR model (backend/services/model_routing.py). */
+export type ModelTask = 'summary' | 'vision' | 'ask_ai' | 'digest';
+export type ModelPreset = 'saver' | 'balanced' | 'quality' | 'custom';
+/** The four ids are read only when the preset is "custom"; empty means the balanced model. */
+export type ModelSettings = { preset: ModelPreset } & Record<ModelTask, string>;
 
 export interface StudentProfile {
   degree_level: DegreeLevel;
@@ -24,18 +29,19 @@ export interface StudentProfile {
 export interface AppSettings {
   version: number;
   profile: StudentProfile;
-  prompts: { summary_instructions: string; ask_ai_extra: string; digest_extra: string };
+  prompts: { summary_instructions: string; summary_description: string; ask_ai_extra: string; digest_extra: string };
   languages: { summary_language: ApiLanguage; answer_language: ApiLanguage };
   ask_ai: { top_k: number };
   digest: { default_range: DigestRangeApi; include_low_priority: boolean; cgu_only: boolean };
   fetch: { scan_limit: number; max_to_process: number; cgu_only: boolean; auto_fetch: boolean; auto_interval_minutes: number };
+  models: ModelSettings;
 }
 
 export interface SettingsStatus {
   api_key_configured: boolean;
   base_url: string;
-  text_model: string;
-  vision_model: string;
+  /** The model each job uses now, from the saved settings. */
+  models: Record<ModelTask, string>;
   db_file: string;
   email_count: number;
   settings_file: string;
@@ -50,6 +56,20 @@ export interface PromptMeta {
   locked_output_contract: string;
   max_prompt_chars: number;
   max_extra_chars: number;
+  max_description_chars: number;
+}
+
+export interface ModelMeta {
+  tasks: { id: ModelTask; label: string; description: string }[];
+  presets: Record<Exclude<ModelPreset, 'custom'>, Record<ModelTask, string>>;
+  default_preset: Exclude<ModelPreset, 'custom'>;
+}
+
+/** One entry of GET /api/settings/models: a chat model this key can use. */
+export interface ModelInfo {
+  id: string;
+  pictures: boolean;
+  note: string;
 }
 
 export interface SettingsEnvelope {
@@ -57,6 +77,19 @@ export interface SettingsEnvelope {
   defaults: AppSettings;
   status: SettingsStatus;
   prompt_meta: PromptMeta;
+  model_meta: ModelMeta;
+}
+
+/** Mirror of model_routing.models_for(): the model each job uses with these settings. */
+export function modelsFor(models: ModelSettings, meta: ModelMeta): Record<ModelTask, string> {
+  if (models.preset !== 'custom') return { ...meta.presets[models.preset] };
+  const fallback = meta.presets[meta.default_preset];
+  return {
+    summary: models.summary || fallback.summary,
+    vision: models.vision || fallback.vision,
+    ask_ai: models.ask_ai || fallback.ask_ai,
+    digest: models.digest || fallback.digest,
+  };
 }
 
 // Used only until /api/settings answers (or if the backend is down), so the pages
@@ -68,11 +101,12 @@ export const FALLBACK_SETTINGS: AppSettings = {
     international_student: true, lives_in_dorm: false,
     interests: [], priority_contacts: [], low_priority_topics: [], notes: '',
   },
-  prompts: { summary_instructions: '', ask_ai_extra: '', digest_extra: '' },
+  prompts: { summary_instructions: '', summary_description: '', ask_ai_extra: '', digest_extra: '' },
   languages: { summary_language: 'English', answer_language: 'English' },
   ask_ai: { top_k: 10 },
   digest: { default_range: 'Last 7 days', include_low_priority: true, cgu_only: false },
   fetch: { scan_limit: 20, max_to_process: 10, cgu_only: false, auto_fetch: false, auto_interval_minutes: 30 },
+  models: { preset: 'balanced', summary: '', vision: '', ask_ai: '', digest: '' },
 };
 
 export const LANGUAGE_OPTIONS: { api: ApiLanguage; label: string }[] = [
@@ -86,6 +120,24 @@ export const LANGUAGE_OPTIONS: { api: ApiLanguage; label: string }[] = [
   { api: 'French', label: 'Français (French)' },
   { api: 'German', label: 'Deutsch (German)' },
   { api: 'Hindi', label: 'हिन्दी (Hindi)' },
+];
+
+export const DEGREE_OPTIONS: { value: DegreeLevel; label: string }[] = [
+  { value: "Bachelor's", label: "Bachelor's" },
+  { value: "Master's", label: "Master's" },
+  { value: 'PhD', label: 'PhD' },
+  { value: 'Exchange / visiting', label: 'Exchange / visiting' },
+];
+export const STAGE_OPTIONS: { value: StudyStage; label: string }[] = [
+  { value: 'Coursework', label: 'Coursework' },
+  { value: 'Thesis / research', label: 'Thesis / research' },
+  { value: 'Graduating this semester', label: 'Graduating this semester' },
+];
+export const CHINESE_OPTIONS: { value: ChineseLevel; label: string }[] = [
+  { value: 'None', label: 'None' },
+  { value: 'Basic', label: 'Basic' },
+  { value: 'Intermediate', label: 'Intermediate' },
+  { value: 'Fluent', label: 'Fluent' },
 ];
 
 export const RANGE_OPTIONS: { api: DigestRangeApi; label: string }[] = [

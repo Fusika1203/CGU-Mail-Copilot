@@ -1,0 +1,46 @@
+// Questions that avoid the words of the email they ask about (RET-6). Same format as drafts.jsonl.
+// Written by an AI agent before the first score was seen. verified: false = not checked by a native speaker yet.
+{"qid": "p01", "lang": "en", "question": "Does the school give foreign students money to help with their studies?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p01", "lang": "vi", "question": "Trường có hỗ trợ tiền cho du học sinh không?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p01", "lang": "zh", "question": "學校有沒有補助外國學生的錢？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p01", "lang": "th", "question": "มหาวิทยาลัยมีเงินช่วยเหลือนักศึกษาต่างชาติไหม", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p02", "lang": "en", "question": "I want to live on campus next term. How do I get a room?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p02", "lang": "vi", "question": "Kỳ tới em muốn ở lại trong trường thì đăng ký phòng thế nào?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p02", "lang": "zh", "question": "下學期想住校，怎麼登記床位？", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p02", "lang": "th", "question": "เทอมหน้าอยากได้ห้องพักในมหาวิทยาลัยต้องทำยังไง", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p03", "lang": "en", "question": "My permission to stay in Taiwan is about to run out. What should I do?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p03", "lang": "vi", "question": "Giấy tờ ở lại Đài Loan của tôi sắp hết hạn, phải làm gì?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p03", "lang": "zh", "question": "我在台灣的合法停留證件快過期了怎麼辦？", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p03", "lang": "th", "question": "เอกสารพำนักในไต้หวันใกล้หมดอายุ ต้องทำอย่างไร", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p04", "lang": "en", "question": "When can I pick my classes for next term?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p04", "lang": "vi", "question": "Khi nào được chọn lớp cho kỳ tới?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p04", "lang": "zh", "question": "什麼時候可以挑下學期要上的課？", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p04", "lang": "th", "question": "เลือกวิชาเรียนเทอมหน้าได้เมื่อไหร่", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p05", "lang": "en", "question": "Why can't I log in to the school website on Saturday?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p05", "lang": "vi", "question": "Sao thứ bảy không vào được trang web của trường?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p05", "lang": "zh", "question": "為什麼星期六學校網站連不上？", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p05", "lang": "th", "question": "ทำไมวันเสาร์เข้าเว็บไซต์ของมหาวิทยาลัยไม่ได้", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p06", "lang": "en", "question": "Is the message saying my account will be closed real or fake?", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p06", "lang": "vi", "question": "Thư bảo tài khoản của tôi sắp bị khóa là thật hay giả?", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p06", "lang": "zh", "question": "說我帳號快被停用的信是真的嗎？", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p06", "lang": "th", "question": "อีเมลที่บอกว่าบัญชีของฉันจะถูกปิดเป็นของจริงไหม", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p07", "lang": "en", "question": "Is there a seminar about using AI to read X-rays?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p07", "lang": "vi", "question": "Có hội thảo nào về dùng AI đọc phim X-quang không?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p07", "lang": "zh", "question": "有沒有用AI看X光片的講座？", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p07", "lang": "th", "question": "มีสัมมนาเรื่องใช้ AI อ่านภาพเอกซเรย์ไหม", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p08", "lang": "en", "question": "How can I work for a company in another country next year?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p08", "lang": "vi", "question": "Năm sau muốn đi làm thử ở công ty nước ngoài thì tìm hiểu ở đâu?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p08", "lang": "zh", "question": "明年想去國外公司工作一段時間，有什麼管道？", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p08", "lang": "th", "question": "ปีหน้าอยากไปฝึกทำงานกับบริษัทต่างประเทศ มีโครงการอะไรบ้าง", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p09", "lang": "en", "question": "What is the last day to sign up for my final graduate examination?", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p09", "lang": "vi", "question": "Muốn ra hội đồng tốt nghiệp cao học thì nộp đơn trước ngày nào?", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p09", "lang": "zh", "question": "碩士生要畢業答辯最晚什麼時候申請？", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p09", "lang": "th", "question": "ป.โท จะสอบจบต้องยื่นเรื่องภายในวันไหน", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p10", "lang": "en", "question": "When must I tell the department who my examiners are?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p10", "lang": "vi", "question": "Khi nào phải báo cho khoa các thầy cô sẽ chấm bài bảo vệ của tôi?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p10", "lang": "zh", "question": "什麼時候要告訴系上由哪些老師來考我？", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p10", "lang": "th", "question": "ต้องแจ้งรายชื่ออาจารย์ที่จะมาสอบฉันเมื่อไหร่", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p11", "lang": "en", "question": "Which of our classmates became champions recently?", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p11", "lang": "vi", "question": "Gần đây sinh viên trường mình có ai vô địch không?", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p11", "lang": "zh", "question": "最近有哪些同學拿到冠軍？", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "p11", "lang": "th", "question": "ช่วงนี้มีนักศึกษาของเราชนะอะไรบ้าง", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}

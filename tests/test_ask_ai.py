@@ -6,6 +6,7 @@ spends quota. The plain ``test_*`` functions are also compatible with pytest.
 """
 from __future__ import annotations
 
+import json
 import logging
 import sqlite3
 import statistics
@@ -25,12 +26,15 @@ if str(ROOT) not in sys.path:
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from backend.deps import db_rows_to_summaries
 from backend.routers import chat as chat_mod
 from backend.schemas import ChatHistoryItem, ChatRequest
+from backend.services import retrieval
 from backend.services.retrieval import (
     build_query_features,
     extract_date_signals,
     fold_accents,
+    is_follow_up,
     normalize_text,
     retrieve_emails,
 )
@@ -205,6 +209,171 @@ def test_vietnamese_question_finds_email_summarized_in_another_language():
     assert ids == [300], ids
 
 
+def _demo_inbox() -> list[dict]:
+    """The 12 fictional demo notices, summarized in Vietnamese, with IDs 1 to 12."""
+    raw = json.loads((ROOT / "sample_data" / "demo_emails.json").read_text(encoding="utf-8"))["emails"]
+    return db_rows_to_summaries([
+        {**email, "id": number, "attachment_names": json.dumps(email["attachment_names"])}
+        for number, email in enumerate(raw, 1)
+    ])
+
+
+def test_vietnamese_question_searches_pairs_of_syllables():
+    features = build_query_features("Khám sức khỏe cho tân sinh viên vào ngày nào?")
+    assert {"sinh vien", "suc khoe"} <= features.original_terms, features.original_terms
+    # Single syllables only help ranking; question words are skipped.
+    assert not {"sinh", "vien", "ngay", "nao"} & features.original_terms
+    assert "sinh" in features.weak_terms and "ngay" not in features.weak_terms
+    # A phrase already found as a concept is not searched again as a pair.
+    dorm = build_query_features("Khi nào hết hạn đăng ký ký túc xá?")
+    assert not dorm.original_terms and {"ký túc xá", "đăng ký", "hết hạn"} <= dorm.original_phrases
+    # Foreign words and acronyms inside a Vietnamese question are searched as they are.
+    assert {"wifi"} <= build_query_features("Mật khẩu wifi thư viện là gì?").original_terms
+    assert "ai" in build_query_features("Có hội thảo nào về AI không?").original_terms
+    assert "ai" in build_query_features("Is there an AI talk?").original_terms
+    # Typed without accents, a question is still recognised as Vietnamese.
+    assert build_query_features("khi nao het han dang ky ky tuc xa").vietnamese
+
+
+def test_vietnamese_questions_on_the_demo_inbox():
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    # Before: 7 or 8 emails each, because "sinh", "học" or "ngày" is in every summary.
+    assert ask("Khi nào hết hạn đăng ký ký túc xá?")[0] == 3
+    assert ask("khi nao het han dang ky ky tuc xa")[0] == 3
+    assert ask("Khi nào phải nộp danh sách hội đồng bảo vệ luận văn?")[0] == 12
+    assert set(ask("Ngày 15/12 phải nộp những gì?")) == {1, 11}
+    assert ask("Có hội thảo nào về AI không?")[0] == 6
+    # No notice answers these, so Ask AI must say so instead of answering from unrelated emails.
+    assert ask("Mật khẩu wifi thư viện là gì?") == []  # was the phishing email first
+    assert ask("Khi nào phải đóng học phí?") == []
+    assert ask("Khám sức khỏe cho tân sinh viên vào ngày nào?") == []
+    assert ask("Làm sao để xin thẻ gửi xe trong trường?") == []
+
+
+def test_chinese_question_searches_pairs_of_characters():
+    # RET-1: the question is cut at question words, and concept phrases are taken out first.
+    assert retrieval._chinese_runs("校務行政系統什麼時候暫停服務") == ["校務行政系統", "暫停服務"]
+    assert retrieval._chinese_runs("12月15日要交什麼") == []
+    assert retrieval._chinese_runs("會延長嗎") == ["延長"] and retrieval._chinese_runs("會議在哪裡") == ["會議"]
+    features = build_query_features("宿舍申請什麼時候截止？")
+    assert [topic.concept for topic in features.topics] == [
+        index for index, group in enumerate(retrieval.CONCEPT_GROUPS) if "宿舍" in group
+    ]
+    # A Latin word next to Chinese is a word of its own, in the question and in a subject.
+    assert "ai" in build_query_features("有沒有生成式AI醫療影像的演講？").original_terms
+    assert normalize_text("2026全國AI創新競賽") == "2026全國 ai 創新競賽"
+
+
+def test_chinese_questions_on_the_demo_inbox():
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    assert ask("宿舍申請什麼時候截止？")[0] == 3  # found nothing before
+    assert ask("校務行政系統什麼時候暫停服務？") == [8]  # found nothing before
+    assert ask("口試委員名單要什麼時候繳交？")[0] == 12
+    assert ask("外籍生申請宿舍有優先嗎？")[0] == 3
+    assert ask("圖書館的wifi密碼是什麼？") == []
+    assert ask("學費什麼時候要繳？") == []
+
+
+def test_unrelated_emails_are_not_returned():
+    # RET-3: an email must be about the question, not only share a word with it.
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    for question in [
+        # #7 only says "if you want an internship after graduation" in its next step.
+        "When is the graduation ceremony?", "Lễ tốt nghiệp tổ chức vào ngày nào?", "畢業典禮是哪一天？", "งานรับปริญญาจัดวันไหน",
+        # #8 is the "campus" admin system.
+        "How do I apply for a campus parking permit?", "Làm sao để xin thẻ gửi xe trong trường?", "校園停車證要怎麼申請？", "ขอบัตรจอดรถในมหาลัยยังไง",
+        "How do I connect to the campus VPN?", "When is the swimming class?",
+        "ต้องจ่ายค่าเทอมเมื่อไหร่",  # tuition holds the Thai word for semester
+    ]:
+        assert ask(question) == [], (question, ask(question))
+    # Broad words still work when the question has nothing else.
+    assert 2 in ask("When can I register for next semester's courses?")
+    # A plural finds the singular.
+    assert set(ask("Are there any scholarships?")) == {1, 11}
+
+
+def test_a_passing_mention_counts_only_when_no_email_is_about_the_topic():
+    about, mention = _email(500), _email(501)
+    for email, subject in ((about, "Parking rules"), (mention, "Open day")):
+        email.update({key: "" for key in email if isinstance(email[key], str)})
+        email.update({"summary": "Priority: Low", "subject": subject, "priority": "Low"})
+    mention["detailed_summary"] = "The open day is on the lawn. Parking is free that day."
+    assert [c.email["id"] for c in retrieve_emails([about, mention, *CORPUS], "Where is the parking?", 5)] == [500]
+    assert [c.email["id"] for c in retrieve_emails([mention, *CORPUS], "Where is the parking?", 5)] == [501]
+    # With a second topic that no email has, a mention is not enough.
+    assert retrieve_emails([mention, *CORPUS], "Where is the motorcycle parking?", 5) == []
+
+
+def test_the_topic_comes_first_inside_a_time_window():
+    # Everything dated this month still counts, but not before what the question is about.
+    emails = _demo_inbox()
+    ids = [c.email["id"] for c in retrieve_emails(
+        emails, "Do I have any dormitory housing paperwork due this month?", 10, today=date(2026, 12, 11))]
+    assert ids[0] == 3 and len(ids) > 1, ids
+
+
+def test_vietnamese_accents_tell_single_syllables_apart():
+    # Alone, a syllable keeps its accents: "đóng" (pay) is not "đông" (winter).
+    winter = _email(400, summary=_summary(vi="Văn phòng đóng cửa trong kỳ nghỉ đông."))
+    winter["one_sentence_summary"] = "Ký túc xá mở cửa suốt kỳ nghỉ đông."
+    paying = _email(401, summary=_summary(vi="Nhớ đóng tiền trước khi hết hạn."))
+    paying["one_sentence_summary"] = "Nhớ đóng tiền trước khi hết hạn."
+    assert [c.email["id"] for c in retrieve_emails([winter, paying], "Khi nào đóng?", 5)] == [401]
+    # "thẻ" (card) is not the English "the".
+    assert "the" not in build_query_features("Làm sao để làm lại thẻ?").original_terms
+    # Old and new tone placement are the same word.
+    assert retrieval._accent_key("hoà") == retrieval._accent_key("hòa")
+    assert retrieval._accent_key("khoẻ") == retrieval._accent_key("khỏe")
+    assert retrieval._accent_key("hoàn") != retrieval._accent_key("hòan")
+
+
+def test_vietnamese_follow_up_needs_a_word_that_points_back():
+    for question in ["Còn học bổng thì sao?", "Email đó gửi lúc nào?", "Vậy hạn là khi nào?", "Hạn chót?", "Cần giấy tờ gì?"]:
+        assert is_follow_up(question), question
+    # "bao giờ", "lúc" and "thì" start new questions too; "đó" is not the English "do".
+    for question in [
+        "Bao giờ hết hạn đăng ký ký túc xá?",
+        "Lúc mấy giờ có xe buýt đến trường?",
+        "Khi nào phải đóng học phí?",
+        "When do I submit the thesis application form?",
+    ]:
+        assert not is_follow_up(question), question
+
+
+def test_english_follow_up_names_no_topic_of_its_own():
+    # RET-5: a short question with its own topic is a new question, not a follow-up.
+    for question in [
+        "When is the thesis deadline?", "When is the dormitory deadline?", "Is there a talk about AI?",
+        "What is due on 15 December?", "What do I need to do this week?", "Are there any scholarships?",
+    ]:
+        assert not is_follow_up(question), question
+    for question in [
+        "When is the deadline?", "What documents do I need?", "How do I apply?", "When?", "Who should I contact?",
+        "What about the scholarship?", "Where do I submit it?", "Can I go there by bus?", "And next week?", "Deadline?",
+    ]:
+        assert is_follow_up(question), question
+
+
+def test_chinese_and_thai_follow_ups():
+    # Every Chinese and Thai question used to count as a follow-up, so it was joined to the last one.
+    for question in ["宿舍申請什麼時候截止？", "圖書館在哪裡？", "這週要交什麼？", "ทุนปิดรับสมัครวันไหน", "Ngày 15/12 phải nộp những gì?"]:
+        assert not is_follow_up(question), question
+    for question in ["那宿舍呢？", "什麼時候截止？", "它要交什麼文件？", "需要準備哪些文件？", "下週呢？", "หมดเขตวันไหน", "And next week?"]:
+        assert is_follow_up(question), question
+
+
 def test_date_extraction_en_vi_zh_roc_iso():
     samples = {
         "2026-07-19": "2026-07-19",
@@ -220,6 +389,56 @@ def test_date_extraction_en_vi_zh_roc_iso():
     assert "07-19" in extract_date_signals("7月19日").month_days
     # The "26-07" inside "2026-07-19" is not 26 July.
     assert extract_date_signals("2026-07-19").month_days == {"07-19"}
+    # Vietnamese writes "ngày 19.07"; without "ngày" a dot is a number such as GPA 3.5.
+    assert "2026-07-19" in extract_date_signals("ngày 19.07.2026").full_dates
+    assert extract_date_signals("Ngày 19.7 có gì?").month_days == {"07-19"}
+    assert not extract_date_signals("GPA 3.5 trở lên").month_days
+
+
+def test_date_extraction_cgu_formats():
+    # RET-2 / ROC-1: the ways CGU notices write one date, all 2026-12-15.
+    for text in [
+        "115年12月15日", "民國115年12月15日", "中華民國115年12月15日", "即日起至115年12月15日止",
+        "繳費至115年12月15日止", "115年12月15日（星期二）下午5時前", "2026年12月15日",
+        "115.12.15", "115/12/15", "115.12.15（二）", "2026/12/15", "2026.12.15", "2026-12-15",
+        "一百一十五年十二月十五日", "Dec. 15, 2026", "December 15th, 2026", "15 Dec 2026",
+        "15 ธันวาคม 2569", "15 ธ.ค. 2569",
+    ]:
+        signals = extract_date_signals(text)
+        assert signals.full_dates == {"2026-12-15"}, (text, signals)
+        assert signals.month_days == {"12-15"}, (text, signals)
+    # Without a year, only the month and day.
+    for text in ["12月15日（二）", "12/15(週二)17:00前", "十二月十五日", "วันที่ 15 ธ.ค.", "Dec 15"]:
+        signals = extract_date_signals(text)
+        assert not signals.full_dates and signals.month_days == {"12-15"}, (text, signals)
+    # A range: the end keeps the year of the start, and moves to the next year after December.
+    assert extract_date_signals("自115年12月1日起至12月15日止").full_dates == {"2026-12-01", "2026-12-15"}
+    assert extract_date_signals("115年12月15日至19日").full_dates == {"2026-12-15", "2026-12-19"}
+    assert extract_date_signals("115年12月28日至1月5日").full_dates == {"2026-12-28", "2027-01-05"}
+    # "12/15-12/19" is two days, not 15 December 2012.
+    signals = extract_date_signals("12/15-12/19")
+    assert not signals.full_dates and signals.month_days == {"12-15", "12-19"}, signals
+    # Not dates: a school year, a time, a version number, an address.
+    for text in ["115學年度第2學期", "中午12:10", "version 1.12.3", "192.168.1.15", "08:00-18:00"]:
+        signals = extract_date_signals(text)
+        assert not signals.full_dates, (text, signals)
+
+
+def test_a_written_date_finds_the_notice_due_that_day():
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    # "December" was counted as a search word that did not match, so nothing came back.
+    for question in ["What is due on 15 December?", "What do I need to submit on December 15?",
+                     "截止日是115年12月15日的是什麼？", "Có gì hết hạn ngày 15 tháng 12 không?"]:
+        assert set(ask(question)) == {1, 11}, (question, ask(question))
+    # A date that no notice gives still finds nothing.
+    assert ask("What is due on 3 March?") == []
+    # The date words go; other words still count.
+    features = build_query_features("What is due on 15 December 2026?")
+    assert not {"december", "2026", "15"} & features.original_terms, features.original_terms
 
 
 def test_incident_golden_queries_rank_email_158_first():
@@ -359,8 +578,18 @@ class _FakeCompletions:
             return _FakeResponse(None, malformed=True)
         if self.mode == "empty":
             return _FakeResponse("")
+        if self.mode == "fixed-on-retry" and len(self.calls) == 1:
+            return _FakeResponse("The operation is on July 19.")
+        if self.mode == "timeout-on-retry":
+            if len(self.calls) > 1:
+                raise APITimeoutError("secret timeout details")
+            return _FakeResponse("The operation is on July 19.")
         if self.mode == "uncited":
             return _FakeResponse("The operation is on July 19.")
+        if self.mode == "no-answer":
+            return _FakeResponse("**NO_ANSWER** The ceremony is on June 5. [Email #158]")
+        if self.mode == "no-answer-on-retry":
+            return _FakeResponse("The emails do not say." if len(self.calls) == 1 else "NO_ANSWER")
         if self.mode == "bad-citation":
             return _FakeResponse("The operation is on July 19. [Email #999]")
         return _FakeResponse("The operation is on July 19, 2026. [Email #158]")
@@ -427,12 +656,49 @@ def test_endpoint_success_returns_grounded_metadata_and_compact_context():
     assert "Full summary:" not in prompt  # context is structured, not duplicated
 
 
+def test_endpoint_uses_the_ask_ai_model_from_settings():
+    from backend.services.settings_store import AppSettings
+    original = chat_mod.load_settings
+    for preset, expected in (("balanced", "gpt-5.6-luna"), ("quality", "gpt-6.2-sol")):
+        chat_mod.load_settings = lambda: AppSettings.model_validate({"models": {"preset": preset}})
+        try:
+            _, client = _run_endpoint("ok", _request())
+        finally:
+            chat_mod.load_settings = original
+        assert client.completions.calls[0]["model"] == expected, preset
+
+
 def test_endpoint_no_match_does_not_call_llm():
     response, client = _run_endpoint("error", _request(question="zzzxxyy completely unknown topic"))
     assert response.retrieval_status == "no_match"
     assert response.email_ids_used == []
     assert response.retrieval == []
     assert client.completions.calls == []
+
+
+def test_endpoint_says_when_the_emails_do_not_answer():
+    # RET-3: the search found an email on a neighbouring topic, and the model says it is no answer.
+    response, client = _run_endpoint("no-answer", _request(language="English"))
+    assert response.retrieval_status == "no_answer"
+    assert response.answer == chat_mod.NO_ANSWER_MESSAGES["English"]  # nothing the model added is shown
+    assert response.email_ids_used == [158] and len(client.completions.calls) == 1
+    prompt = client.completions.calls[0]["messages"][0]["content"]
+    assert "reply with the single word NO_ANSWER" in prompt
+    # "The emails do not say" has no citation: the reminder offers NO_ANSWER instead of an error.
+    response, client = _run_endpoint("no-answer-on-retry", _request())
+    assert response.retrieval_status == "no_answer" and len(client.completions.calls) == 2
+    assert "NO_ANSWER" in client.completions.calls[1]["messages"][2]["content"]
+    assert set(chat_mod.NO_ANSWER_MESSAGES) == set(chat_mod.NO_MATCH_MESSAGES)
+
+
+def test_no_answer_must_lead_the_reply_and_is_for_ask_ai_only():
+    from backend.services.citations import complete_with_citations, is_no_answer
+    assert is_no_answer("NO_ANSWER") and is_no_answer(" `no_answer`.") and is_no_answer("NO ANSWER")
+    assert not is_no_answer("The deadline is 2026-12-29. [Email #3] NO_ANSWER for the fee.")
+    assert not is_no_answer("") and not is_no_answer("No answers are given yet.")
+    completions = _FakeCompletions("no-answer-on-retry")
+    complete_with_citations(lambda messages: completions.create(messages=messages).choices[0].message.content, "prompt", {158})
+    assert "NO_ANSWER" not in completions.calls[1]["messages"][2]["content"]  # the Digest
 
 
 def test_endpoint_follow_up_uses_previous_topic_and_ids():
@@ -472,6 +738,37 @@ def test_endpoint_empty_malformed_and_invalid_citations_are_502():
             raise AssertionError(f"expected HTTPException for {mode}")
         except HTTPException as exc:
             assert exc.status_code == 502, mode
+
+
+def test_endpoint_asks_once_more_when_the_citation_is_missing():
+    # OPS-3: one reminder, then the same strict check.
+    response, client = _run_endpoint("fixed-on-retry", _request())
+    assert "[Email #158]" in response.answer
+    assert len(client.completions.calls) == 2
+    messages = client.completions.calls[1]["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+    assert messages[0] == client.completions.calls[0]["messages"][0]
+    assert "#158" in messages[2]["content"]
+    # A good first answer costs one call only.
+    _, client = _run_endpoint("ok", _request())
+    assert len(client.completions.calls) == 1
+    try:
+        _run_endpoint("timeout-on-retry", _request())
+        raise AssertionError("expected HTTPException")
+    except HTTPException as exc:
+        assert exc.status_code == 504 and "secret" not in str(exc.detail)
+
+
+def test_citation_retry_happens_only_once():
+    from backend.services.citations import complete_with_citations
+    for mode in ["uncited", "bad-citation"]:
+        completions = _FakeCompletions(mode)
+        complete_with_citations(lambda messages: completions.create(messages=messages).choices[0].message.content, "prompt", {158})
+        assert len(completions.calls) == 2, mode
+    # An empty reply is another problem (token budget): no second call.
+    completions = _FakeCompletions("empty")
+    assert complete_with_citations(lambda messages: completions.create(messages=messages).choices[0].message.content, "prompt", {158}) == ""
+    assert len(completions.calls) == 1
 
 
 def _main() -> int:

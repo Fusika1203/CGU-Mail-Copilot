@@ -1,7 +1,7 @@
 // UI smoke test against the running app (Vite on :5173, FastAPI on :8001).
-// Assertions adapt to whatever is in the database. /api/chat, /api/digest
-// and /api/fetch are intercepted with fixtures, so the script spends no
-// CGU AIR quota and never changes Outlook or SQLite (Mark as done lives in
+// Assertions adapt to whatever is in the database. /api/chat, /api/digest,
+// /api/fetch and /api/settings/api-key are intercepted with fixtures, so the script spends no
+// CGU AIR quota and never changes Outlook, SQLite or .env (Mark as done lives in
 // localStorage and is undone at the end).
 //
 // Chrome path: set CHROME=/path/to/chrome, otherwise the usual install for this OS.
@@ -58,8 +58,11 @@ const tab = label => clickButton(label, '.nav');
 
 // ─── Fixtures for /api/chat, /api/digest, /api/fetch ────────────────────────────────────
 const chatRequests = [];
+const keyRequests = [];
 let chatMode = 'match';
 let firstId = null;
+let firstRun = false; // true: /api/settings answers as if no settings were ever saved
+const savedSettings = [];
 await page.setRequestInterception(true);
 page.on('request', async request => {
   const url = request.url();
@@ -67,6 +70,7 @@ page.on('request', async request => {
     try { chatRequests.push(JSON.parse(request.postData() || '{}')); } catch { chatRequests.push({}); }
     if (chatMode === 'error') { await sleep(300); return request.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ detail: 'CGU AIR returned an answer without citations.' }) }); }
     if (chatMode === 'nomatch') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'No saved email matches this question.', email_ids_used: [], retrieval: [], retrieval_status: 'no_match' }) });
+    if (chatMode === 'noanswer') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'None of your saved emails answers this question.', email_ids_used: firstId ? [firstId] : [], retrieval: firstId ? [{ email_id: firstId, score: 0.6, matched_terms: [], matched_fields: ['meaning'] }] : [], retrieval_status: 'no_answer' }) });
     await sleep(400);
     return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({
       answer: `The activity takes place on 2026-07-19 [Email #${firstId}].`,
@@ -80,6 +84,17 @@ page.on('request', async request => {
       digest: `# Digest\n\n## Act now\n- Something to do [Email #${firstId}]`, email_count: 1, email_ids_used: firstId ? [firstId] : [],
     }) });
   }
+  if (firstRun && url.endsWith('/api/settings')) { // the real settings file is never written
+    const envelope = await (await fetch(`${BASE}/api/settings`)).json();
+    const put = request.method() === 'PUT';
+    if (put) { envelope.settings = JSON.parse(request.postData()); savedSettings.push(envelope.settings); }
+    envelope.status = { ...envelope.status, settings_file_exists: savedSettings.length > 0, api_key_configured: false };
+    return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(envelope) });
+  }
+  if (url.includes('/api/settings/api-key')) { // never touch the real key or .env
+    keyRequests.push(request.method());
+    return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ warning: null }) });
+  }
   if (url.includes('/api/fetch')) { // never touch Outlook: one saved and one failed email
     if (request.method() !== 'POST') return request.abort();
     const events = [['log', 'Scanning test inbox'], ['success', 'Saved: Test notice'], ['error', 'Failed on test file'], ['done', 'Complete.']];
@@ -91,7 +106,7 @@ page.on('request', async request => {
 // ─── 1. Load ───────────────────────────────────────────────────────────────────
 console.log('\n[1] LOAD');
 await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 20000 });
-await page.evaluate(() => { localStorage.removeItem('cgu_inbox_view'); sessionStorage.clear(); });
+await page.evaluate(() => { localStorage.removeItem('cgu_inbox_view'); localStorage.setItem('cgu_welcome_skipped', '1'); sessionStorage.clear(); });
 await page.reload({ waitUntil: 'networkidle0' });
 await sleep(1200);
 const apiEmails = await page.evaluate(async () => (await fetch('/api/emails')).json());
@@ -226,6 +241,15 @@ check(t5.includes('No saved email matches closely enough'), 'No-match explanatio
 check(chatRequests[1]?.history?.length === 2, 'Follow-up sends conversation history', JSON.stringify(chatRequests[1]?.history));
 check(t5.includes('Earlier in this conversation'), 'Earlier turns listed');
 
+chatMode = 'noanswer';
+await page.click('.ask-submit');
+await sleep(500);
+t5 = await text();
+check(t5.includes('Your saved emails do not answer this'), 'No-answer explanation');
+if (firstId != null) check(t5.includes('Closest topic') && !t5.includes('Best match'), 'Closest emails are not shown as sources of an answer');
+if (firstId != null) check(t5.includes('Similar in meaning, in other words'), 'A source without shared words says so');
+await shot('03_ask_no_answer');
+
 chatMode = 'error';
 await page.click('.ask-submit');
 await sleep(700);
@@ -295,6 +319,39 @@ const t8 = await text();
 check(t8.includes('Student profile') && t8.includes('Prompts') && t8.includes('Connection'), 'Settings sections listed');
 check(t8.includes('All changes saved') || t8.includes('unsaved'), 'Save bar visible');
 
+await clickButton('Connection', '.settings-nav');
+const t8c = await text();
+const order = ['Mail fetch', 'Settings file', 'Email database', 'CGU AIR API key', 'API base URL', 'Models'].map(l => t8c.indexOf(l));
+check(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), 'Connection rows in order', JSON.stringify(order));
+if (t8c.includes('Saved on this computer') && await page.$('.settings-btn-group')) {
+  await clickButton('Check', '.settings-btn-group');
+  check((await text()).includes('CGU AIR accepted the key'), 'Check key shows the result (fixture)');
+  await clickButton('Replace', '.settings-btn-group');
+  check(await page.$eval('#cgu-api-key', el => el.type === 'password'), 'Replace shows a password field');
+  await clickButton('Cancel', '.settings-keyrow');
+  check(await page.$('#cgu-api-key') === null, 'Cancel goes back to the saved key');
+} else {
+  await page.type('#cgu-api-key', 'sk-mercury-test-0000000000000000');
+  await clickButton('Save key', '.settings-keyrow');
+  check((await text()).includes('Saved and checked'), 'Save key shows the result (fixture)');
+}
+check(!keyRequests.includes('DELETE'), 'The key is never removed by the test');
+
+// AI models: four options, and Custom opens one model choice per job. Discarded, never saved.
+await page.waitForFunction(() => document.body.innerText.includes('AI models'));
+check(await page.$$eval('.settings-choices input[type=radio]', els => els.length) === 4, 'AI models offers Saver, Balanced, Best quality and Custom');
+const savedPreset = await page.$eval('.settings-choices input:checked', el => el.value);
+await page.evaluate(() => [...document.querySelectorAll('.settings-choice')].find(l => l.textContent.trim().startsWith('Custom')).click());
+await sleep(300);
+check(await page.$$eval('select[id^="model-"]', els => els.length) === 4, 'Custom shows a model choice for each job');
+check(!(await page.$$eval('#model-vision option', os => os.map(o => o.value))).some(v => ['gemma-4-e4b', 'nemotron-3-super-120b-a12b', 'gpt-oss-120b'].includes(v)),
+  'Models that cannot read pictures are not offered for pictures');
+if (savedPreset !== 'custom') {
+  check((await text()).includes('unsaved'), 'Choosing Custom is an unsaved change');
+  await clickButton('Discard', '.settings-savebar');
+}
+check(await page.$eval('.settings-choices input:checked', el => el.value) === savedPreset, 'Discard restores the saved model choice', savedPreset);
+
 // ─── 8b. Appearance ────────────────────────────────────────────────────────────
 console.log('\n[8b] APPEARANCE');
 check(await page.$('.nav .theme-switch') === null, 'No theme switch in the sidebar');
@@ -332,6 +389,32 @@ if (firstId != null) {
   check(await page.$eval('.list-pane', el => getComputedStyle(el).display !== 'none'), 'Back returns to the list');
   await shot('04_phone_list');
 }
+
+// ─── 10. First run ─────────────────────────────────────────────────────────────
+console.log('\n[10] FIRST RUN');
+firstRun = true;
+await page.reload({ waitUntil: 'networkidle0' });
+check(await page.$('dialog.welcome') === null, 'Not asked again after "Not now"');
+await page.evaluate(() => localStorage.removeItem('cgu_welcome_skipped'));
+await page.reload({ waitUntil: 'networkidle0' });
+await sleep(300);
+check(await page.$('dialog.welcome[open]') !== null, 'Profile asked when no settings are saved');
+check(await page.$eval('dialog.welcome', el => el.scrollWidth <= el.clientWidth), 'Dialog fits a phone');
+await shot('10_welcome_phone');
+await page.setViewport({ width: 1440, height: 900 });
+await sleep(200);
+await shot('10_welcome');
+check(await page.$eval('dialog.welcome button[type=submit]', b => b.disabled), 'Save waits for a degree');
+await page.select('#wc-language', 'Thai');
+await page.select('#wc-degree', "Bachelor's");
+await page.type('#wc-interests', 'public health');
+await page.click('dialog.welcome button[type=submit]');
+await sleep(600);
+const first = savedSettings[0];
+check(first?.profile.degree_level === "Bachelor's" && first?.languages.summary_language === 'Thai' && first?.languages.answer_language === 'Thai', 'Degree and both languages saved', JSON.stringify(first?.languages));
+check(JSON.stringify(first?.profile.interests) === '["public health"]', 'Own interests replace the sample ones', JSON.stringify(first?.profile.interests));
+check(first?.prompts.summary_instructions.length > 100, 'The rest of the settings is kept');
+check(await page.$('dialog.welcome') === null && (await text()).includes('CGU AIR API key'), 'Without a key, Settings opens on Connection next');
 
 check(errors.length === 0, 'No JS errors during the run', errors.join('; '));
 

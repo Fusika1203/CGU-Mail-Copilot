@@ -38,14 +38,17 @@ def db_connection(path: Path | None = None):
     finally:
         conn.close()
 
-CGU_API_KEY  = os.getenv("CGU_API_KEY", "")
-CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/cgullmapi/v1")
-CGU_MODEL         = os.getenv("CGU_MODEL", "gpt-5.6-luna")
-CGU_VISION_MODEL  = os.getenv("CGU_VISION_MODEL", "gpt-5.6-luna")
+CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
 
 
-def get_llm_client():
-    """Return an OpenAI-compatible client pointed at CGU AIR."""
+def cgu_api_key() -> str:
+    """The CGU AIR key, read on every call so a key saved in Settings works without a restart."""
+    return os.getenv("CGU_API_KEY", "")
+
+
+def get_llm_client(api_key: str | None = None):
+    """Return an OpenAI-compatible client pointed at CGU AIR (with the saved key unless one is given)."""
+    key = cgu_api_key() if api_key is None else api_key
     import httpx
     import warnings
     from openai import OpenAI
@@ -53,9 +56,9 @@ def get_llm_client():
     verify_ssl = os.getenv("CGU_VERIFY_SSL", "true").lower() != "false"
     if not verify_ssl:
         warnings.filterwarnings("ignore", message="Unverified HTTPS request")
-        return OpenAI(api_key=CGU_API_KEY, base_url=CGU_BASE_URL,
+        return OpenAI(api_key=key, base_url=CGU_BASE_URL,
                       http_client=httpx.Client(verify=False))
-    return OpenAI(api_key=CGU_API_KEY, base_url=CGU_BASE_URL)
+    return OpenAI(api_key=key, base_url=CGU_BASE_URL)
 
 
 # ── Summary field parser ──────────────────────────────────────────────────────
@@ -100,6 +103,14 @@ def extract_field(summary: str, field: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+def replace_field(summary: str, field: str, value: str) -> str:
+    """Return the summary with one field's text replaced; unchanged when the field is missing."""
+    m = _summary_field_pattern(field).search(summary or "")
+    if not m:
+        return summary
+    return summary[:m.start(1)] + value.strip() + summary[m.end(1):]
+
+
 def summary_language(summary: str) -> str:
     """Language of the student-facing fields: stamped on new summaries, Vietnamese on legacy ones."""
     stamped = extract_field(summary, "Summary language")
@@ -111,6 +122,21 @@ def summary_language(summary: str) -> str:
 
 
 # ── SQLite helpers ─────────────────────────────────────────────────────────────
+
+def ensure_deadline_check_column(conn: sqlite3.Connection) -> None:
+    """Add the column to a database created before the deadline check; old rows stay NULL."""
+    if "deadline_check" not in {row[1] for row in conn.execute("PRAGMA table_info(processed_emails)")}:
+        conn.execute("ALTER TABLE processed_emails ADD COLUMN deadline_check TEXT")
+
+
+def _deadline_check(raw: str | None) -> list[dict]:
+    """Saved deadline check; [] for an email saved before it existed."""
+    try:
+        entries = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+
 
 def db_rows_to_summaries(rows: list[sqlite3.Row]) -> list[dict]:
     out = []
@@ -142,6 +168,7 @@ def db_rows_to_summaries(rows: list[sqlite3.Row]) -> list[dict]:
             "deadline":         extract_field(summary, "Deadline or important date"),
             "deadline_sources": extract_field(summary, "Deadline sources"),
             "deadline_conflict": extract_field(summary, "Deadline conflict"),
+            "deadline_check":   _deadline_check(d.get("deadline_check")),
             "conversation_id":  d.get("conversation_id") or "",
             "required_actions":    extract_field(summary, "Required actions"),
             "required_actions_en": extract_field(summary, "Required actions (English)"),

@@ -1,6 +1,6 @@
 // Shared helpers for the notice-board UI: priority and type metadata, deadline
 // parsing into board lanes, and small text utilities used by several pages.
-import type { Email, EmailType, Priority } from '../types';
+import type { DeadlineCheck, Email, EmailType, Priority } from '../types';
 
 export const PRIORITIES: Priority[] = ['High', 'Medium', 'Low'];
 
@@ -28,11 +28,14 @@ export const TYPE_META: Record<EmailType, { label: string; group: TypeGroup }> =
 
 export const EMAIL_TYPES = Object.keys(TYPE_META) as EmailType[];
 
-/** Convert ROC calendar dates (115年12月15日) to Gregorian YYYY-MM-DD. */
+/** Convert Chinese-style dates to YYYY-MM-DD: ROC years (115年12月15日, 民國115年…) get +1911,
+ *  4-digit years (2026年12月15日) are already Gregorian. The lookbehind stops a 4-digit year
+ *  from being read as its last 3 digits (2026年 used to become 21937). */
 export function convertRoc(text: string): string {
-  return text.replace(/(\d{2,3})年(\d{1,2})月(\d{1,2})日/g, (_, y, m, d) =>
-    `${parseInt(y) + 1911}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
-  );
+  return text.replace(/(?<!\d)(\d{2,4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, y: string, m: string, d: string) => {
+    const year = y.length === 4 ? parseInt(y) : parseInt(y) + 1911;
+    return `${year}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  });
 }
 
 /** One item per line; strips leading "- " / "• " bullets. */
@@ -62,10 +65,10 @@ export function isNoAction(v: string | null | undefined): boolean {
 }
 
 // The model also writes "nothing to do" as a sentence ("No required action. Registration is
-// optional.", "No action required because ...", "Optional: register ..."). Only the to-do check
+// optional.", "No mandatory action; if interested, ...", "No action required because ...", "Optional: register ..."). Only the to-do check
 // matches how the text starts: isEmptyValue must keep showing a next step like "Optional: ...".
 // Mirror of NO_ACTION_START in backend/routers/digest.py.
-const NO_ACTION_START = /^(no (required )?actions?\b|none\b|n\/a\b|not specified\b|optional\b)/i;
+const NO_ACTION_START = /^(no (required |mandatory )?actions?\b|none\b|n\/a\b|not specified\b|optional\b)/i;
 
 /** Whether the email asks the student to do something. Reads the English copy first. */
 export function requiresAction(email: Pick<Email, 'requiredActions' | 'requiredActionsEN'>): boolean {
@@ -119,6 +122,13 @@ export function dueOf(email: Email, today = new Date()): Due | null {
   return { iso, days: Math.round((parseYmd(iso) - t0) / DAY), count: dates.length };
 }
 
+/** The check of the date on the card. None for an older email, and none when a later email
+ *  changed the deadline: that date comes from the other email, whose own card shows its check. */
+export function checkOf(email: Pick<Email, 'deadlineCheck' | 'supersededBy'>, due: Due | null): DeadlineCheck | null {
+  if (!due || email.supersededBy != null) return null;
+  return email.deadlineCheck.find(c => c.date === due.iso) ?? null;
+}
+
 export function dueLabel(due: Due): string {
   if (due.days === 0) return 'Today';
   if (due.days === 1) return 'Tomorrow';
@@ -166,14 +176,25 @@ export function startWithin(email: Email): number {
   return email.priority === 'High' ? 21 : 7;
 }
 
+/** Days an urgent email without a date stays in "This week". It can never become overdue, so
+ *  without a limit every old one would stay there until marked done. */
+const UNDATED_DAYS = 14;
+
+function receivedWithin(email: Email, days: number, today: Date): boolean {
+  const t = new Date(email.receivedTime.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1'));
+  return !isNaN(t.getTime()) && Math.round((startOfDay(today) - startOfDay(t)) / DAY) <= days;
+}
+
 const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
 
 export function laneOf(email: Email, done: boolean, today = new Date()): LaneId {
   if (done) return 'done';
   const due = dueOf(email, today);
-  // Undated and for-information emails sit with "Later": "This week" and the badge only
-  // count things the student can act on and mark done.
-  if (!due || !requiresAction(email)) return 'later';
+  // For-information emails sit with "Later": "This week" and the badge only count things
+  // the student can act on and mark done.
+  if (!requiresAction(email)) return 'later';
+  // An urgent task without a date must be seen while it is new, then it moves to "Later".
+  if (!due) return email.priority === 'High' && receivedWithin(email, UNDATED_DAYS, today) ? 'week' : 'later';
   // A passed deadline that still asks for action is "Missed": its own calm place with a
   // recovery path, so "This week" only holds things that can still be done on time.
   if (due.days < 0) return 'missed';

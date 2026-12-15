@@ -18,6 +18,18 @@ export interface Attachment {
   type: 'pdf' | 'docx' | 'xlsx' | 'jpg' | 'png' | 'other';
 }
 
+/** One date of the deadline, looked up in the original text (backend deadline_check). */
+export interface DeadlineCheck {
+  /** YYYY-MM-DD */
+  date: string;
+  /** In the original text, only in a picture or scan, or in neither. */
+  status: 'verified' | 'image' | 'not_found';
+  /** 'body', 'subject' or an attachment name; '' when not found. */
+  source: string;
+  /** The original sentence with the date; only for 'verified'. */
+  quote: string;
+}
+
 export interface Email {
   id: number;
   subject: string;
@@ -39,6 +51,8 @@ export interface Email {
   deadlineSources: string;
   /** Model's note when the body and an attachment give different dates; '' or 'None' otherwise. */
   deadlineConflict: string;
+  /** Empty for emails saved before the check existed. */
+  deadlineCheck: DeadlineCheck[];
   /** ID of a later email that changed this email's deadline (backend deadline_tracking). */
   supersededBy: number | null;
   /** The deadline text of that later email. */

@@ -11,9 +11,9 @@ import logging
 import os
 import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
 from backend.deps import PROJECT_DIR
 from backend.services.prompts import DEFAULT_SUMMARY_INSTRUCTIONS
@@ -31,6 +31,7 @@ DigestRange = Literal["Today", "Last 3 days", "Last 7 days", "Last 30 days", "Al
 
 MAX_PROMPT_CHARS = 12000
 MAX_EXTRA_CHARS = 3000
+MAX_DESCRIPTION_CHARS = 1000
 MAX_LIST_ITEMS = 20
 MAX_ITEM_CHARS = 80
 
@@ -68,6 +69,8 @@ class StudentProfile(_Model):
 
 class PromptSettings(_Model):
     summary_instructions: str = Field(default=DEFAULT_SUMMARY_INSTRUCTIONS, max_length=MAX_PROMPT_CHARS)
+    # The student's own words that "Create prompt" turned into summary_instructions.
+    summary_description: str = Field(default="", max_length=MAX_DESCRIPTION_CHARS)
     ask_ai_extra: str = Field(default="", max_length=MAX_EXTRA_CHARS)
     digest_extra: str = Field(default="", max_length=MAX_EXTRA_CHARS)
 
@@ -107,6 +110,21 @@ class FetchSettings(_Model):
     auto_interval_minutes: int = Field(default=30, ge=10, le=720)
 
 
+ModelPreset = Literal["saver", "balanced", "quality", "custom"]
+# A model id as CGU AIR lists it ("gpt-6.2-sol"); empty means "use the preset's model".
+ModelId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._:/-]{0,100}$")]
+
+
+class ModelSettings(_Model):
+    """Which CGU AIR model does each job. The preset decides unless it is "custom";
+    the four ids are read only then. See backend.services.model_routing."""
+    preset: ModelPreset = "balanced"
+    summary: ModelId = ""
+    vision: ModelId = ""
+    ask_ai: ModelId = ""
+    digest: ModelId = ""
+
+
 class AppSettings(_Model):
     version: int = 1
     profile: StudentProfile = Field(default_factory=StudentProfile)
@@ -115,6 +133,7 @@ class AppSettings(_Model):
     ask_ai: AskAISettings = Field(default_factory=AskAISettings)
     digest: DigestSettings = Field(default_factory=DigestSettings)
     fetch: FetchSettings = Field(default_factory=FetchSettings)
+    models: ModelSettings = Field(default_factory=ModelSettings)
 
 
 def default_settings() -> AppSettings:

@@ -7,6 +7,7 @@ import ProfileSection from '../components/settings/ProfileSection';
 import PromptsSection from '../components/settings/PromptsSection';
 import DefaultsSection from '../components/settings/DefaultsSection';
 import ConnectionSection from '../components/settings/ConnectionSection';
+import ModelsSection from '../components/settings/ModelsSection';
 import { Button } from '../components/settings/ui';
 import { C } from '../components/settings/theme';
 
@@ -29,11 +30,17 @@ interface SettingsPageProps {
 }
 
 export default function SettingsPage({ envelope, loadError, onSave, onReload, themePref, onThemeChange }: SettingsPageProps) {
-  const [section, setSection] = useState<Section>('profile');
+  // Opens on Connection until a CGU AIR key is saved, so a new student starts with the one required step.
+  const [pickedSection, setSection] = useState<Section | null>(null);
+  const section: Section = pickedSection ?? (envelope && !envelope.status.api_key_configured ? 'connection' : 'profile');
   const [draft, setDraft] = useState<AppSettings | null>(envelope?.settings ?? null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveError, setSaveError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  // Bumped by Discard: clears the Write-my-prompt message about the old draft
+  const [resetCount, setResetCount] = useState(0);
+  // Save and Discard wait while the AI writes the prompt, so its reply cannot land on a reset draft
+  const [promptWriting, setPromptWriting] = useState(false);
 
   const saved = envelope?.settings ?? null;
   const dirty = !!draft && !!saved && !sameSettings(draft, saved);
@@ -82,7 +89,7 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
     profile: !sameSettings({ ...saved!, profile: draft.profile }, saved),
     prompts: JSON.stringify(draft.prompts) !== JSON.stringify(saved!.prompts),
     defaults: ['languages', 'ask_ai', 'digest', 'fetch'].some(k => JSON.stringify(draft[k as keyof AppSettings]) !== JSON.stringify(saved![k as keyof AppSettings])),
-    connection: false,
+    connection: JSON.stringify(draft.models) !== JSON.stringify(saved!.models),
   };
 
   const save = async () => {
@@ -143,18 +150,24 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
               onChange={profile => setDraft({ ...draft, profile })}
               onReset={() => setDraft({ ...draft, profile: defaults.profile })} />
           )}
-          {section === 'prompts' && (
+          {/* Stays mounted so a running "Write my prompt" call survives a section switch */}
+          <div hidden={section !== 'prompts'}>
             <PromptsSection draft={draft} defaults={defaults} meta={envelope.prompt_meta}
-              apiKeyConfigured={envelope.status.api_key_configured}
-              onChange={prompts => setDraft({ ...draft, prompts })} />
-          )}
+              apiKeyConfigured={envelope.status.api_key_configured} resetCount={resetCount}
+              onWritingChange={setPromptWriting}
+              onChange={patch => setDraft(d => d && { ...d, prompts: { ...d.prompts, ...patch } })} />
+          </div>
           {section === 'defaults' && (
             <DefaultsSection draft={draft}
               onChange={patch => setDraft({ ...draft, ...patch })}
               onReset={() => setDraft({ ...draft, languages: defaults.languages, ask_ai: defaults.ask_ai, digest: defaults.digest, fetch: defaults.fetch })} />
           )}
           {section === 'connection' && (
-            <ConnectionSection status={envelope.status} refreshing={refreshing} onRefresh={() => void refresh()} />
+            <>
+              <ConnectionSection status={envelope.status} refreshing={refreshing} onRefresh={refresh} />
+              <ModelsSection models={draft.models} meta={envelope.model_meta} apiKeyConfigured={envelope.status.api_key_configured}
+                onChange={models => setDraft({ ...draft, models })} />
+            </>
           )}
         </div>
       </div>
@@ -169,8 +182,8 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
             : <span style={{ color: 'var(--ink-3)' }}>All changes saved.</span>)}
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-          <Button onClick={() => { setDraft(saved); setSaveState('idle'); }} disabled={!dirty || saveState === 'saving'}>Discard</Button>
-          <Button variant="primary" onClick={() => void save()} disabled={!dirty || saveState === 'saving'}>
+          <Button onClick={() => { setDraft(saved); setSaveState('idle'); setResetCount(n => n + 1); }} disabled={!dirty || saveState === 'saving' || promptWriting}>Discard</Button>
+          <Button variant="primary" onClick={() => void save()} disabled={!dirty || saveState === 'saving' || promptWriting}>
             <Save size={14} aria-hidden="true" /> Save changes
           </Button>
         </div>
@@ -210,10 +223,31 @@ function SettingsStyles() {
       .settings-btn-secondary:hover:not(:disabled) { background: ${C.subtle}; }
       .settings-btn-ghost { background: transparent; color: ${C.accentDark}; border: 1px solid transparent; padding: 0 10px; }
       .settings-btn-ghost:hover:not(:disabled) { background: ${C.accentSoft}; }
+      /* CGU AIR key: the saved key and the input share one shape, actions sit in one joined group */
+      .settings-keyrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .settings-keyrow > .settings-input, .settings-keybox { flex: 1 1 240px; max-width: 400px; }
+      .settings-keybox { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 11px; border: 1px solid ${C.inputBorder}; border-radius: var(--r-control); background: ${C.subtle}; color: ${C.muted}; }
+      .settings-keybox-dots { font-family: ui-monospace, Consolas, monospace; letter-spacing: 2px; color: ${C.text}; }
+      .settings-btn-group { display: inline-flex; }
+      .settings-btn-group .settings-btn { border-radius: 0; }
+      .settings-btn-group .settings-btn + .settings-btn { margin-left: -1px; }
+      .settings-btn-group .settings-btn:first-child { border-radius: var(--r-control) 0 0 var(--r-control); }
+      .settings-btn-group .settings-btn:last-child { border-radius: 0 var(--r-control) var(--r-control) 0; }
+      .settings-btn-group .settings-btn:focus-visible { position: relative; z-index: 1; }
+      .settings-btn-danger { color: ${C.danger}; }
       .settings-btn:focus-visible, .settings-nav-btn:focus-visible, .settings-segment:focus-visible, .settings-var:focus-visible, .settings-switch:focus-visible, .settings-chip-x:focus-visible, .settings-details summary:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
       .settings-segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--surface-3); border-radius: 7px; margin-bottom: 16px; }
       .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: none; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; }
       .settings-segment.is-active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+      /* AI models: one card per preset, the chosen one highlighted */
+      .settings-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .settings-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid ${C.inputBorder}; border-radius: var(--r-card); background: var(--surface); cursor: pointer; transition: border-color 150ms ease-out, background 150ms ease-out; }
+      .settings-choice:hover { border-color: ${C.accent}; }
+      .settings-choice.is-active { border-color: ${C.accent}; background: ${C.accentSoft}; }
+      .settings-choice input { margin-top: 3px; accent-color: ${C.accent}; flex-shrink: 0; }
+      .settings-choice:has(input:focus-visible) { outline: 2px solid ${C.accent}; outline-offset: 2px; }
+      .settings-choice-badge { font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; background: ${C.accent}; color: var(--on-accent); }
+      .settings-choice-models { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; font-size: 12px; color: ${C.muted}; }
       .settings-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); flex-shrink: 0; }
       .settings-var { font-family: inherit; font-size: 13px; padding: 5px 9px; border-radius: 6px; border: 1px dashed ${C.accent}; background: ${C.accentSoft}; color: ${C.accentDark}; cursor: pointer; }
       .settings-var:hover { background: var(--accent-soft-hover); }
@@ -237,7 +271,7 @@ function SettingsStyles() {
         .settings-nav-hint { display: none; }
       }
       @media (max-width: 760px) {
-        .settings-grid, .settings-result-row, .settings-status-row { grid-template-columns: minmax(0, 1fr); }
+        .settings-grid, .settings-result-row, .settings-status-row, .settings-choices { grid-template-columns: minmax(0, 1fr); }
       }
       @media (prefers-reduced-motion: reduce) {
         .settings-spin { animation: none; }
