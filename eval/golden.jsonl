@@ -1,0 +1,68 @@
+// EVAL-1 golden questions. One JSON object per line; lines starting with // are skipped.
+// qid: base question, shared by its translations (keep them in the same split). expected: message_uid list, [] = no email answers it.
+// verified: true only after a native speaker of that language wrote or checked the question. author: who wrote it.
+// Starter set on the 12 demo emails, drafted by an AI agent. Checked: th by Por (12 Dec), en and vi by Fusika (14 Dec), zh by HengB (16 Dec).
+{"qid": "q01", "lang": "en", "question": "When is the deadline to apply for the international student scholarship?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q01", "lang": "zh", "question": "外籍生獎學金申請什麼時候截止？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "q02", "lang": "en", "question": "When can I register for next semester's courses?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q02", "lang": "zh", "question": "下學期初選選課是什麼時候？", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "q03", "lang": "en", "question": "When is the dormitory application deadline?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q03", "lang": "zh", "question": "宿舍申請什麼時候截止？", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "q04", "lang": "en", "question": "When is the deadline to apply for the master's thesis defense?", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q04", "lang": "zh", "question": "碩士學位考試申請截止日是哪一天？", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "q05", "lang": "en", "question": "Do I need to renew my ARC before the winter break?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q05", "lang": "zh", "question": "寒假前需要辦居留證展延嗎？", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "q06", "lang": "en", "question": "Is there a talk about generative AI in medical imaging?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q06", "lang": "zh", "question": "有沒有關於生成式AI應用在醫療影像的演講？", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "q07", "lang": "en", "question": "When is the overseas internship info session?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q07", "lang": "zh", "question": "海外實習說明會是什麼時候？", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "q08", "lang": "en", "question": "When will the university's administration system be down for maintenance?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q08", "lang": "zh", "question": "校務行政系統什麼時候暫停服務？", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "q09", "lang": "en", "question": "When do I have to submit the thesis defense committee list?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q09", "lang": "zh", "question": "口試委員名單要什麼時候繳交？", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "q10", "lang": "en", "question": "What documents do I need for the scholarship application?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q10", "lang": "zh", "question": "申請獎學金需要準備哪些文件？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "q11", "lang": "en", "question": "What do I need to submit on December 15?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q11", "lang": "zh", "question": "12/15要交什麼東西？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "u01", "lang": "en", "question": "When is the new student health check?", "expected": [], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "u01", "lang": "zh", "question": "新生健康檢查是什麼時候？", "expected": [], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "u02", "lang": "en", "question": "When do I have to pay tuition?", "expected": [], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "u02", "lang": "zh", "question": "學費什麼時候要繳？", "expected": [], "split": "dev", "verified": true, "author": "HengB"}
+{"qid": "u03", "lang": "en", "question": "What is the library wifi password?", "expected": [], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "u03", "lang": "zh", "question": "圖書館的wifi密碼是什麼？", "expected": [], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "u04", "lang": "en", "question": "When is the graduation ceremony?", "expected": [], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "u04", "lang": "zh", "question": "畢業典禮是哪一天？", "expected": [], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "u05", "lang": "en", "question": "How do I apply for a campus parking permit?", "expected": [], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "u05", "lang": "zh", "question": "校園停車證要怎麼申請？", "expected": [], "split": "test", "verified": true, "author": "HengB"}
+{"qid": "q01", "lang": "th", "question": "ทุนนักศึกษาต่างชาติปิดรับสมัครวันไหน", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "q02", "lang": "th", "question": "ลงทะเบียนเรียนเทอมหน้าได้ตอนไหน", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "q03", "lang": "th", "question": "สมัครหอพักได้ถึงวันไหน", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "q04", "lang": "th", "question": "ต้องยื่นขอสอบปริญญาโทภายในวันที่เท่าไหร่", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "q05", "lang": "th", "question": "ต้องต่ออายุบัตร ARC ก่อนปิดเทอมหน้าหนาวไหม", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "q06", "lang": "th", "question": "มีบรรยายเรื่อง Generative AI กับภาพทางการแพทย์ไหม", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q07", "lang": "th", "question": "งานแนะนำฝึกงานต่างประเทศจัดวันไหน", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q08", "lang": "th", "question": "ระบบบริการการศึกษาของมหาลัยจะปิดปรับปรุงเมื่อไหร่", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q09", "lang": "th", "question": "ต้องส่งรายชื่อกรรมการสอบป้องกันวิทยานิพนธ์เมื่อไหร่", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q10", "lang": "th", "question": "สมัครทุนต้องเตรียมเอกสารอะไรบ้าง", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q11", "lang": "th", "question": "วันที่ 15 ธ.ค. ต้องส่งอะไรบ้าง", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Por"}
+{"qid": "u01", "lang": "th", "question": "ตรวจสุขภาพนักศึกษาใหม่วันไหน", "expected": [], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "u02", "lang": "th", "question": "ต้องจ่ายค่าเทอมเมื่อไหร่", "expected": [], "split": "dev", "verified": true, "author": "Por"}
+{"qid": "u03", "lang": "th", "question": "รหัส wifi ห้องสมุดคืออะไร", "expected": [], "split": "test", "verified": true, "author": "Por"}
+{"qid": "u04", "lang": "th", "question": "งานรับปริญญาจัดวันไหน", "expected": [], "split": "test", "verified": true, "author": "Por"}
+{"qid": "u05", "lang": "th", "question": "ขอบัตรจอดรถในมหาลัยยังไง", "expected": [], "split": "test", "verified": true, "author": "Por"}
+{"qid": "q01", "lang": "vi", "question": "Học bổng cho sinh viên quốc tế hết hạn nộp hồ sơ ngày nào?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q02", "lang": "vi", "question": "Khi nào được đăng ký môn cho học kỳ sau?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q03", "lang": "vi", "question": "Hạn đăng ký ký túc xá là khi nào?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q04", "lang": "vi", "question": "Hạn nộp đơn xin bảo vệ luận văn thạc sĩ là ngày nào?", "expected": ["<demo-004@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q05", "lang": "vi", "question": "Có cần gia hạn thẻ cư trú ARC trước kỳ nghỉ đông không?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "q06", "lang": "vi", "question": "Có buổi nói chuyện nào về AI tạo sinh trong hình ảnh y khoa không?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q07", "lang": "vi", "question": "Buổi giới thiệu thực tập ở nước ngoài diễn ra khi nào?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q08", "lang": "vi", "question": "Hệ thống hành chính của trường khi nào tạm ngừng để bảo trì?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q09", "lang": "vi", "question": "Khi nào phải nộp danh sách hội đồng bảo vệ luận văn?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q10", "lang": "vi", "question": "Nộp hồ sơ học bổng cần chuẩn bị những giấy tờ gì?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "q11", "lang": "vi", "question": "Ngày 15/12 phải nộp những gì?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "u01", "lang": "vi", "question": "Khám sức khỏe cho tân sinh viên vào ngày nào?", "expected": [], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "u02", "lang": "vi", "question": "Khi nào phải đóng học phí?", "expected": [], "split": "dev", "verified": true, "author": "Fusika"}
+{"qid": "u03", "lang": "vi", "question": "Mật khẩu wifi thư viện là gì?", "expected": [], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "u04", "lang": "vi", "question": "Lễ tốt nghiệp tổ chức vào ngày nào?", "expected": [], "split": "test", "verified": true, "author": "Fusika"}
+{"qid": "u05", "lang": "vi", "question": "Làm sao để xin thẻ gửi xe trong trường?", "expected": [], "split": "test", "verified": true, "author": "Fusika"}
