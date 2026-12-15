@@ -375,6 +375,26 @@ def test_endpoint_api_error_raises_502():
         assert e.status_code == 502
 
 
+def test_endpoint_asks_once_more_when_the_citation_is_missing():
+    # OPS-3: the first digest cites nothing, the second one does.
+    calls = []
+
+    class FixedOnRetry(_FakeCompletions):
+        def create(self, **kw):
+            calls.append(kw["messages"])
+            return _FakeCompletions("no_citation" if len(calls) == 1 else "ok").create(**kw)
+
+    client = _FakeClient("ok")
+    client.chat.completions = FixedOnRetry("ok")
+
+    def run():
+        digest_mod.get_llm_client = lambda: client
+        return digest_mod.generate_digest(_req())
+    resp = _with_temp_db_and_client("ok", [_summary("High")], run)
+    assert "[Email #1]" in resp.digest and len(calls) == 2
+    assert "#1" in calls[1][-1]["content"]
+
+
 def test_endpoint_missing_citation_raises_502():
     # Mirrors chat.py's grounding guarantee: a digest with zero [Email #ID]
     # citations is rejected rather than shown to the user as if it were grounded.

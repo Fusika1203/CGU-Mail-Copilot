@@ -79,6 +79,7 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | Vietnamese search uses pairs of syllables ([RET-1](#ret-1), [RET-3](#ret-3)); "No mandatory action" is no longer a to-do; the summary prompt converts ROC dates in every field | Fusika | `fix/vietnamese-search` |
 | Search reads every date format in the ROC-1 list (25 of 25, was 11), including `民國115年`, `115.12.15`, ranges, Chinese numerals, `Dec. 15` and Thai months; "What is due on 15 December?" finds #1 and #11 ([RET-2](#ret-2)) | Fusika | `fix/ret-2-roc-dates` |
 | Attachments: PDFs are read page by page, so scanned and poster pages reach the vision model ([FETCH-4](#por-next)); PyMuPDF replaces pypdf; `.doc`, `.odt` and `.pptx` are read; CGU AIR rate limits are waited out instead of losing the poster; Chinese left in a reading-language field is rewritten with one short extra call; Vietnamese summaries use one fixed word per office and study term | Fusika | `fix/vietnamese-search` |
+| Urgent tasks without a date start in This week ([UI-1](#fusika-next)); one automatic retry when the AI forgets a citation ([OPS-3](#shared-tasks)); short English questions with their own topic are no longer follow-ups ([RET-5](#fusika-next)) | Fusika | `fix/ui-1-ops-3-ret-5` |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
 | `setup.bat` installs everything; the CGU AIR key is added and checked in Settings > Connection | Fusika | `feat/api-key-setup` |
@@ -169,8 +170,8 @@ Most hidden bugs come from changing only one of these.
 | --- | --- |
 | Scanning the mail app, searching saved emails, or linking deadline changes | 0 |
 | Summarizing one email, or "summarize again" | 1, plus 1 for each image, plus 1 for each scanned or poster page of a PDF (at most 4 per PDF), plus 1 when Chinese is left in a reading-language field (about 1 email in 20) |
-| One Ask AI question | 1, or 0 when nothing matches |
-| One digest | 1 |
+| One Ask AI question | 1, or 0 when nothing matches; 1 more when the citations are missing or wrong |
+| One digest | 1, plus 1 more when the citations are missing or wrong |
 | "Test" button in Settings > Prompts | 1 |
 | "Write my prompt" in Settings > Prompts | 1 |
 | Save key or Check key, or opening AI models, in Settings > Connection | 0 (reads the model list only) |
@@ -247,9 +248,9 @@ This is the main promise of our proposal. Start with the **deadline** field only
 | --- | --- | --- | --- |
 | **PERS-1** Next | The card does not say whether the notice applies to the student, although the prompt already decides this in Step 1. | [prompts.py L41-L45](../backend/services/prompts.py#L41-L45) and the output format | The card shows Yes, No or Not sure with a short reason. Change the output format once, together with CARD-2. |
 | **PERS-2** Next | New users are not asked for a profile. Everyone starts as a master's student interested in AI. "Write my prompt" helps only once the student opens Settings. | [settings_store.py L52-L62](../backend/services/settings_store.py#L52-L62). `GET /api/settings` already returns `settings_file_exists` | On the first run, the app asks for the profile and reading language (storyboard frame 1). |
-| **RET-5** Next | Any question with 3 search words or fewer is treated as a follow-up. After a scholarship question, "When is the thesis deadline?" also searches for scholarships. With 10 turns of memory, this happens more often. | `is_follow_up` ([L969-L986](../backend/services/retrieval.py#L969-L986)) | Only clear markers ("it", "còn… thì sao", "那…呢") join the previous question. **Vietnamese done on `fix/vietnamese-search`:** markers keep their accents (`đó` matched the English "do"), "bao giờ", "lúc" and "thì" no longer count, and a Vietnamese question must be 2 syllables or shorter. On a 733-email inbox, 0 of 12 new Vietnamese questions are treated as follow-ups (2 before). Still open: the 3-word rule in English. |
+| **RET-5** Next | Any question with 3 search words or fewer is treated as a follow-up. After a scholarship question, "When is the thesis deadline?" also searches for scholarships. With 10 turns of memory, this happens more often. | `is_follow_up` ([L969-L986](../backend/services/retrieval.py#L969-L986)) | Only clear markers ("it", "còn… thì sao", "那…呢") join the previous question. **Vietnamese done on `fix/vietnamese-search`:** markers keep their accents (`đó` matched the English "do"), "bao giờ", "lúc" and "thì" no longer count, and a Vietnamese question must be 2 syllables or shorter. On a 733-email inbox, 0 of 12 new Vietnamese questions are treated as follow-ups (2 before). **English done on `fix/ui-1-ops-3-ret-5`:** a question joins the previous one only if it points back ("it", "what about") or names no topic of its own ("When is the deadline?"). **Still open:** Chinese and Thai, where every question counts as a follow-up (16 of 16 golden questions in each), because they are not split into words. |
 | **RET-6** Next | No semantic search, so a Vietnamese question cannot find a Chinese sentence that uses other words. | WP4 in [MULTILINGUAL_RAG_PLAN.md](MULTILINGUAL_RAG_PLAN.md) | bge-m3 and BM25 combined by RRF, behind a flag, turned on only if it beats the fixed baseline. |
-| **UI-1** Next | A High priority email with a task but no date goes to "Later" and is not counted in the Inbox badge. | `laneOf` ([notice.ts L179](../frontend/src/lib/notice.ts#L179)) | It appears in This week with "No date given". |
+| **UI-1** Next | A High priority email with a task but no date goes to "Later" and is not counted in the Inbox badge. | `laneOf` ([notice.ts L179](../frontend/src/lib/notice.ts#L179)) | It appears in This week with "No date given". **Done on `fix/ui-1-ops-3-ret-5`,** for 14 days after the email arrives, then it moves to Later: without a date it can never become overdue, so old ones would stay forever. The badge says "No date". |
 | **UI-2** Later | Done marks are saved only in the browser. The Digest still lists finished tasks. | [App.tsx L21-L28](../frontend/src/App.tsx#L21-L28) | Done is saved in the database and the Digest respects it. |
 
 ### 4.2 HengB
@@ -358,7 +359,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 | --- | --- | --- |
 | **OPS-1** Now, 5 minutes | Tag the starting point: `git tag v0-baseline 1ea8048`, then push the tag. The report must separate what this first commit already did from what we added later. | Fusika |
 | **OPS-2** Next | Save tokens and time for every AI call. Without this we cannot report cost per email or per question. | HengB |
-| **OPS-3** Next | When the model forgets a citation, the student sees an error and must retry. Retry once in the backend with a reminder about the format. | Fusika |
+| **OPS-3** Next | When the model forgets a citation, the student sees an error and must retry. Retry once in the backend with a reminder about the format. **Done on `fix/ui-1-ops-3-ret-5`** (`backend/services/citations.py`); the strict check still runs on the second reply. | Fusika |
 | **OPS-4** Later, partly done | Long files are cut, and the student is not told. **Done on `fix/vietnamese-search`:** `.doc`, `.odt` and `.pptx` are read; limits are now 15 PDF pages, 12,000 characters per file and 30,000 for all attachments, shared so a long first file no longer hides the last one; the model sees a note when pages were skipped. **Still open:** `.xls`, and a line on the card such as "only part of this file was read". | Por |
 | **OPS-5** Done in #18 | `convertRoc` in [notice.ts](../frontend/src/lib/notice.ts) no longer turns `2026年12月15日` into `21937-12-15`. | HengB |
 | **OPS-6** Later | `.ics` export, for Verified deadlines only. Use the corrected date when a notice was changed. | Por |

@@ -46,6 +46,7 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `backend/services/language_check.py` | Finds Chinese left in the reading-language fields of a summary and asks once to rewrite those fields |
 | `backend/services/model_routing.py` | Which CGU AIR model does each job (summary, vision, Ask AI, Digest): presets, the custom choice, notes on each model |
 | `backend/services/llm_calls.py` | `create_chat_completion()`: every CGU AIR call waits out its rate limits (2 requests at a time, 30 a minute) |
+| `backend/services/citations.py` | `complete_with_citations()`: asks the model once more when its reply has missing or invalid citations |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
 | `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE, plus the auto-fetch loop started in `main.py`'s lifespan; one fetch at a time via `_FETCH_LOCK`), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
@@ -107,7 +108,7 @@ Suggested next step (English):
 
 ## Citation contract (Ask AI and Digest)
 
-The model must cite every specific claim as `[Email #<id>]`. The backend rejects (HTTP 502) an answer with no citation or with an ID outside the emails it sent (`_validate_answer_citations`, `_validate_digest_citations`). The frontend turns citations into buttons that highlight the source row. Ask AI's no-match path returns a localized message without calling the LLM.
+The model must cite every specific claim as `[Email #<id>]`. The backend rejects (HTTP 502) an answer with no citation or with an ID outside the emails it sent (`_validate_answer_citations`, `_validate_digest_citations`). Before that, `complete_with_citations()` sends one reminder with the valid IDs (one extra call, only when the first reply fails). The frontend turns citations into buttons that highlight the source row. Ask AI's no-match path returns a localized message without calling the LLM.
 
 ## Conventions and pitfalls
 
