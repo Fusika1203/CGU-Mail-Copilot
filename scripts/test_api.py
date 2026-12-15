@@ -7,13 +7,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import requests
 from dotenv import load_dotenv
 
+from backend.services.model_routing import model_for
 from utils import create_cgu_client
 
 load_dotenv()
 
 CGU_API_KEY = os.getenv("CGU_API_KEY")
 CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
-CGU_MODEL = os.getenv("CGU_MODEL", "gpt-5.6-luna")
+CGU_MODEL = model_for("summary")  # chosen in Settings > Connection > AI models
 CGU_VERIFY_SSL = os.getenv("CGU_VERIFY_SSL", "true").lower() != "false"
 
 if not CGU_API_KEY:
@@ -62,7 +63,7 @@ if models_res.ok:
 
     if CGU_MODEL not in model_ids:
         print(f"\nWARNING: Your selected model '{CGU_MODEL}' was not found in the first model list.")
-        print("If the response test fails, copy one available model ID into CGU_MODEL in .env.")
+        print("If the response test fails, pick an available model in Settings > Connection > AI models.")
 else:
     print(models_res.text)
     raise SystemExit("Model list check failed.")
@@ -88,6 +89,6 @@ except Exception as e:
     print("Error:")
     print(e)
     print("\nPossible fixes:")
-    print("1. Check whether CGU_MODEL in .env exists in your model list.")
+    print("1. Check that the summary model (Settings > Connection > AI models) is in your model list.")
     print("2. Try another smaller model from the printed list.")
     print("3. Check whether your quota is exhausted.")

@@ -77,10 +77,13 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | Stricter deadline-change rules ([DL-1](#dl-1)); the digest preview labels the newer email it adds | Fusika | #17 |
 | The Inbox lists the newest first, with a sort menu; the fetch log behind "Show details"; plainer Settings text | Fusika | #17 |
 | Vietnamese search uses pairs of syllables ([RET-1](#ret-1), [RET-3](#ret-3)); "No mandatory action" is no longer a to-do; the summary prompt converts ROC dates in every field | Fusika | `fix/vietnamese-search` |
+| Search reads every date format in the ROC-1 list (25 of 25, was 11), including `民國115年`, `115.12.15`, ranges, Chinese numerals, `Dec. 15` and Thai months; "What is due on 15 December?" finds #1 and #11 ([RET-2](#ret-2)) | Fusika | `fix/ret-2-roc-dates` |
 | Attachments: PDFs are read page by page, so scanned and poster pages reach the vision model ([FETCH-4](#por-next)); PyMuPDF replaces pypdf; `.doc`, `.odt` and `.pptx` are read; CGU AIR rate limits are waited out instead of losing the poster; Chinese left in a reading-language field is rewritten with one short extra call; Vietnamese summaries use one fixed word per office and study term | Fusika | `fix/vietnamese-search` |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
 | `setup.bat` installs everything; the CGU AIR key is added and checked in Settings > Connection | Fusika | `feat/api-key-setup` |
+| AI models in Settings > Connection: Saver, Balanced (default: `gpt-6.2-sol` for summaries and pictures, `gpt-5.6-luna` for Ask AI and Digest), Best quality, or one model per job | Fusika | `feat/model-routing` |
+| The Digest knows today's date ([ASK-1](#ask-1)); the Fetch page says only what it checked, and the real cost ([FETCH-5](#por-next)); demo dates moved so #3 and #12 are in This week from 15 to 21 December ([DEMO-1](#demo-1), point 1) | Fusika | `fix/freeze-day-polish` |
 
 Two of these differ from our proposal slides: slide 9 shows the live log always open (it is now behind "Show details"), and slide 6 shows the Inbox opening on This week. Use new screenshots on the poster.
 
@@ -101,7 +104,7 @@ Two of these differ from our proposal slides: slide 9 shows the live log always 
 - **`--force` deletes your database.** Do not run `seed_demo_db.py --force` if you have already fetched real mail that you want to keep.
 - **Add your CGU AIR key in Settings > Connection.** The app checks it, saves it to `.env` and uses it at once. Never put a key in `.env.example`, which is committed.
 - **If your database was seeded before 11 December, it has only 10 notices.** Notices #11 (a correction) and #12 (two dates that disagree) are missing, so you will not see the deadline warnings.
-- **Restart the backend after editing `.env` by hand** (base URL, models, SSL). A key saved in Settings, and prompt and profile changes, apply immediately.
+- **Restart the backend after editing `.env` by hand** (base URL, SSL). Models are chosen in Settings > Connection > AI models, not in `.env`. A key saved in Settings, and prompt and profile changes, apply immediately.
 
 ### 3.2 Follow the data
 
@@ -170,7 +173,7 @@ Most hidden bugs come from changing only one of these.
 | One digest | 1 |
 | "Test" button in Settings > Prompts | 1 |
 | "Write my prompt" in Settings > Prompts | 1 |
-| Save key or Check key in Settings > Connection | 0 (reads the model list only) |
+| Save key or Check key, or opening AI models, in Settings > Connection | 0 (reads the model list only) |
 | Automatic fetch | Same cost per new email, **without asking each time**. By default, up to 10 emails every 30 minutes |
 
 Useful trick: the test in Settings > Prompts (`POST /api/settings/test-summary`) runs the real summary prompt on text you paste. You can test prompts, languages and injection attempts without Outlook and without saving anything. It does not read attachments.
@@ -210,6 +213,7 @@ Leads come from slide 2. Owners are suggestions: swap if it suits you better, bu
 - **Where:** [retrieval.py](../backend/services/retrieval.py) `extract_date_signals` ([L491-L557](../backend/services/retrieval.py#L491-L557), mainly L514 and L523) and the weak-match rule in `_score_document` ([L873-L903](../backend/services/retrieval.py#L873-L903)).
 - **Fix:** replace `\b` with `(?<!\d)` before ROC years, and accept 4-digit years before `年`. Do not count month names as search words, and count a matched topic such as "deadline" as a match.
 - **Done when:** "What is due on 15 December?" returns emails #1 and #11 (the correction mentions the old date), and every format in HengB's list ([ROC-1](#hengb-next)) has a test.
+- **Done on `fix/ret-2-roc-dates`.** `eval/check_dates.py` gives 25 of 25 (was 11). The words of a date in the question ("December", "15", "2026") are no longer search words, and an email whose deadline field holds the asked date counts as answering "deadline" or "截止". On the golden set, Thai hit@5 goes from 9/11 to 10/11 (the `15 ธ.ค.` question); other languages are unchanged. On a 736-email inbox, "What is due on December 20?" now returns the same 3 emails as `2026-12-20` (it returned none), and wrong years such as 2012 from `12/15-12/19` are gone.
 
 <a id="ret-3"></a>
 #### RET-3 · Vietnamese questions return too many emails · Now
@@ -288,6 +292,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
   3. Email #10 (phishing) has a summary written by hand. It shows how a good result looks, but it does **not** prove that the app resists prompt injection. The same is true for the "dates differ" text in #12.
 - **Where:** [demo_emails.json](../sample_data/demo_emails.json) and [seed_demo_db.py](../scripts/seed_demo_db.py).
 - **Done when:** the examples we plan to show are not under Missed on 21 December, the main notices include their Chinese text, and the README says which summaries were written by hand.
+- **Points 1 and 3 done on `fix/freeze-day-polish`:** #3 now closes on 2026-12-29, and #12 gives 2026-12-30 in the body and 2026-12-23 in the attachment. From 15 to 21 December, #1, #3, #11 and #12 are in This week and nothing is under Missed. The README says the demo summaries were not produced by the pipeline. **Still open:** point 2, the Chinese text (with CARD-1).
 
 <a id="hengb-next"></a>
 #### Other tasks
@@ -310,7 +315,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 - **Still open:**
   1. Thai matches **only** through the hand-written groups. Other words find nothing. Examples: `ต่ออายุบัตรถิ่นที่อยู่` (renew the residence permit) and `ปิดปรับปรุงระบบ` (system maintenance).
   2. Short Thai words match inside longer ones, as in the tuition example in [RET-3](#ret-3).
-  3. Thai dates such as `15 ธันวาคม 2569` are not recognized.
+  3. ~~Thai dates such as `15 ธันวาคม 2569` are not recognized.~~ Done with RET-2: Thai month names and abbreviations, Buddhist years minus 543.
 - **Where:** `_tokenize` skips Thai on purpose ([L295-L296](../backend/services/retrieval.py#L295-L296)), `CONCEPT_GROUPS` ([L78-L137](../backend/services/retrieval.py#L78-L137)), `extract_date_signals` ([L491](../backend/services/retrieval.py#L491)).
 - **Fix:** read Thai month names, and subtract 543 from Buddhist years (2569 is 2026). Then split Thai into words with PyThaiNLP (`newmm`), or keep adding words to the groups if there is no time. Measure before choosing.
 - **Work with Fusika:** RET-1 and RET-4 change the same function. Fusika merges RET-1 first.
@@ -322,6 +327,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 - **ASK-1, today's date:** Ask AI now tells the model what day it is (#7). The **Digest prompt still does not**, although it writes "must do" and a weekly plan. Add the same line in `_build_prompt` ([digest.py L222-L267](../backend/routers/digest.py#L222-L267)).
 - **ASK-2, name the office:** slide 7 says that a no-match reply names the office to contact. Today it only suggests trying other keywords ([chat.py L25-L36](../backend/routers/chat.py#L25-L36)). Add a small table from topic to office, using only offices checked on the CGU website. If the topic is unclear, name no office. Never let the model invent a contact.
 - **Done when:** a test checks that the date is in the Digest prompt, and a dormitory question with no match names the dormitory office in the student's language.
+- **ASK-1 done on `fix/freeze-day-polish`,** with two tests in `tests/test_digest.py`. **Still open:** ASK-2.
 
 <a id="safe-1"></a>
 #### SAFE-1 · Prompt injection test set · Now
@@ -339,7 +345,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 | **FETCH-2** Next | "Only emails from CGU addresses" does not check addresses. It looks for "cgu" in the subject or sender name, so our demo phishing email passes. It can also miss real CGU mail: in one real inbox, about three quarters of senders appear as internal Outlook paths (`/O=…`) instead of email addresses, and about 8% of those fail the filter. | `_is_cgu_email` ([fetch.py L31-L40](../backend/routers/fetch.py#L31-L40)); other rules in [digest.py L158-L164](../backend/routers/digest.py#L158-L164), which also search the summary text, and `digestSelection.ts` | `_is_cgu_sender` in [deadline_tracking.py](../backend/services/deadline_tracking.py) already has the right rule for both kinds of sender, so reuse it. Fetch saves the real address (in Outlook: `item.Sender.GetExchangeUser().PrimarySmtpAddress` when `SenderEmailType` is `EX`), and all three places use one rule. Test it on a real Outlook account. |
 | **FETCH-3** Next | Every fetch looks at the newest N emails. If more than N arrive between two fetches, the older ones are missed without a warning, and mail older than the newest 100 cannot be imported. Automatic fetch makes a gap less likely while the app is running, but not after a holiday. | `_fetch_new_mail` ([fetch.py L59](../backend/routers/fetch.py#L59)), `get_latest_inbox_mail_items` in [utils.py](../utils.py), `get_latest_apple_mail_items` in [apple_mail.py](../apple_mail.py) | The user can fetch by date or "since my last fetch", and sees a warning if there may be a gap. |
 | **FETCH-4** Done on `fix/vietnamese-search` | In a PDF that has both text and image pages, the image pages were skipped without any message. A test with a text cover and a poster on page 2 made zero vision calls. | `read_pdf` and `page_needs_vision` ([email_processor.py L122-L186](../email_processor.py#L122-L186)) | **Done by Fusika:** each page with almost no text, a garbled text layer, or a short title over a large picture goes to the vision model (at most 4 per PDF). The model is told which pages were not read. Tests in `tests/test_pipeline.py`. |
-| **FETCH-5** Next, small | The page says "about 1 CGU AIR call; scanned PDFs about 2". The real cost is in section 3.5. It also says "Outlook is open and signed in" or "Apple Mail signed in to your CGU account" when it has only checked the computer type and the Python package. | [FetchPage.tsx L141 and L169](../frontend/src/pages/FetchPage.tsx#L141), [settings.py L78](../backend/routers/settings.py#L78) | Both texts are true. |
+| **FETCH-5** Next, small | The page says "about 1 CGU AIR call; scanned PDFs about 2". The real cost is in section 3.5. It also says "Outlook is open and signed in" or "Apple Mail signed in to your CGU account" when it has only checked the computer type and the Python package. | [FetchPage.tsx L141 and L169](../frontend/src/pages/FetchPage.tsx#L141), [settings.py L78](../backend/routers/settings.py#L78) | Both texts are true. **Done on `fix/freeze-day-polish`.** |
 | **FETCH-6** Next, small | Automatic fetch spends quota without asking, and there is no daily limit. | `auto_fetch_loop` in [fetch.py](../backend/routers/fetch.py), [settings_store.py L109-L110](../backend/services/settings_store.py#L109-L110) | The page shows how many emails were summarized automatically today, and automatic fetch stops at a daily limit. |
 | **UI-3** Next | "Newest first" and a sort menu are done (#17). Still open: there is no "has attachments" filter, CSV export covers only the list on screen, and Ask AI sources do not show the sender. | [InboxPage.tsx L104-L107](../frontend/src/pages/InboxPage.tsx#L104-L107), [AskAIPage.tsx](../frontend/src/pages/AskAIPage.tsx) | Por decides which of these students need and sketches them first. |
 

@@ -303,6 +303,52 @@ def test_date_extraction_en_vi_zh_roc_iso():
     assert not extract_date_signals("GPA 3.5 trở lên").month_days
 
 
+def test_date_extraction_cgu_formats():
+    # RET-2 / ROC-1: the ways CGU notices write one date, all 2026-12-15.
+    for text in [
+        "115年12月15日", "民國115年12月15日", "中華民國115年12月15日", "即日起至115年12月15日止",
+        "繳費至115年12月15日止", "115年12月15日（星期二）下午5時前", "2026年12月15日",
+        "115.12.15", "115/12/15", "115.12.15（二）", "2026/12/15", "2026.12.15", "2026-12-15",
+        "一百一十五年十二月十五日", "Dec. 15, 2026", "December 15th, 2026", "15 Dec 2026",
+        "15 ธันวาคม 2569", "15 ธ.ค. 2569",
+    ]:
+        signals = extract_date_signals(text)
+        assert signals.full_dates == {"2026-12-15"}, (text, signals)
+        assert signals.month_days == {"12-15"}, (text, signals)
+    # Without a year, only the month and day.
+    for text in ["12月15日（二）", "12/15(週二)17:00前", "十二月十五日", "วันที่ 15 ธ.ค.", "Dec 15"]:
+        signals = extract_date_signals(text)
+        assert not signals.full_dates and signals.month_days == {"12-15"}, (text, signals)
+    # A range: the end keeps the year of the start, and moves to the next year after December.
+    assert extract_date_signals("自115年12月1日起至12月15日止").full_dates == {"2026-12-01", "2026-12-15"}
+    assert extract_date_signals("115年12月15日至19日").full_dates == {"2026-12-15", "2026-12-19"}
+    assert extract_date_signals("115年12月28日至1月5日").full_dates == {"2026-12-28", "2027-01-05"}
+    # "12/15-12/19" is two days, not 15 December 2012.
+    signals = extract_date_signals("12/15-12/19")
+    assert not signals.full_dates and signals.month_days == {"12-15", "12-19"}, signals
+    # Not dates: a school year, a time, a version number, an address.
+    for text in ["115學年度第2學期", "中午12:10", "version 1.12.3", "192.168.1.15", "08:00-18:00"]:
+        signals = extract_date_signals(text)
+        assert not signals.full_dates, (text, signals)
+
+
+def test_a_written_date_finds_the_notice_due_that_day():
+    emails = _demo_inbox()
+
+    def ask(question: str) -> list[int]:
+        return [c.email["id"] for c in retrieve_emails(emails, question, 10, today=date(2026, 12, 11))]
+
+    # "December" was counted as a search word that did not match, so nothing came back.
+    for question in ["What is due on 15 December?", "What do I need to submit on December 15?",
+                     "截止日是115年12月15日的是什麼？", "Có gì hết hạn ngày 15 tháng 12 không?"]:
+        assert set(ask(question)) == {1, 11}, (question, ask(question))
+    # A date that no notice gives still finds nothing.
+    assert ask("What is due on 3 March?") == []
+    # The date words go; other words still count.
+    features = build_query_features("What is due on 15 December 2026?")
+    assert not {"december", "2026", "15"} & features.original_terms, features.original_terms
+
+
 def test_incident_golden_queries_rank_email_158_first():
     queries = [
         "disinfection trong campus ngày 19/07",
@@ -506,6 +552,18 @@ def test_endpoint_success_returns_grounded_metadata_and_compact_context():
     assert "Email ID: 158" in prompt
     assert "Attachment summary:" in prompt
     assert "Full summary:" not in prompt  # context is structured, not duplicated
+
+
+def test_endpoint_uses_the_ask_ai_model_from_settings():
+    from backend.services.settings_store import AppSettings
+    original = chat_mod.load_settings
+    for preset, expected in (("balanced", "gpt-5.6-luna"), ("quality", "gpt-6.2-sol")):
+        chat_mod.load_settings = lambda: AppSettings.model_validate({"models": {"preset": preset}})
+        try:
+            _, client = _run_endpoint("ok", _request())
+        finally:
+            chat_mod.load_settings = original
+        assert client.completions.calls[0]["model"] == expected, preset
 
 
 def test_endpoint_no_match_does_not_call_llm():

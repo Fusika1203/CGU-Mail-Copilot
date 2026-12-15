@@ -33,6 +33,9 @@ from backend.schemas import DigestRequest
 from backend.services import prompts
 from backend.services import settings_store
 from backend.services.settings_store import AppSettings, load_settings, save_settings
+from backend.services.model_routing import PRESETS, model_for, models_for
+
+DEFAULT_MODELS = sorted(set(PRESETS["balanced"].values()))
 
 
 class _TempSettings:
@@ -440,7 +443,7 @@ def _with_temp_env(fn, outcome):
     import os
     seen: list = []
     old = (settings_router.ENV_PATH, settings_router.ENV_TEMPLATE, settings_router.get_llm_client, os.environ.get("CGU_API_KEY"))
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory() as d, _TempSettings():
         settings_router.ENV_PATH = Path(d) / ".env"
         settings_router.ENV_TEMPLATE = Path(d) / ".env.example"
         settings_router.ENV_TEMPLATE.write_text("CGU_API_KEY=\nCGU_MODEL=x\n", encoding="utf-8")
@@ -473,7 +476,7 @@ def test_api_key_is_checked_saved_and_never_returned():
         r = c.delete("/api/settings/api-key")
         assert r.status_code == 200 and r.json()["status"]["api_key_configured"] is False
         assert env.read_text(encoding="utf-8").startswith("CGU_API_KEY=\n")
-    _with_temp_env(run, [settings_router.CGU_MODEL])
+    _with_temp_env(run, DEFAULT_MODELS)
 
 
 def test_api_key_rejected_by_cgu_air_is_not_saved():
@@ -498,7 +501,7 @@ def test_api_key_with_a_newline_or_odd_characters_is_refused():
             r = c.put("/api/settings/api-key", json={"api_key": bad})
             assert r.status_code == 400, bad
         assert not env.exists() and seen == []
-    _with_temp_env(run, [settings_router.CGU_MODEL])
+    _with_temp_env(run, DEFAULT_MODELS)
 
 
 def test_api_key_can_only_be_changed_from_this_computer():
@@ -512,14 +515,118 @@ def test_api_key_can_only_be_changed_from_this_computer():
         r = local.put("/api/settings/api-key", json={"api_key": KEY}, headers={"Origin": "http://localhost:5173"})
         assert r.status_code == 200
         assert seen == [KEY]
-    _with_temp_env(run, [settings_router.CGU_MODEL])
+    _with_temp_env(run, DEFAULT_MODELS)
 
 
 def test_api_key_missing_model_gives_a_warning():
     def run(c, env, _):
         r = c.put("/api/settings/api-key", json={"api_key": KEY})
-        assert r.status_code == 200 and settings_router.CGU_MODEL in r.json()["warning"]
+        warning = r.json()["warning"]
+        assert r.status_code == 200 and "gpt-6.2-sol" in warning and "gpt-5.6-luna" in warning
     _with_temp_env(run, ["some-other-model"])
+
+    def every_model_there(c, env, _):
+        assert c.put("/api/settings/api-key", json={"api_key": KEY}).json()["warning"] is None
+    _with_temp_env(every_model_there, DEFAULT_MODELS)
+
+
+# ── AI models per job ─────────────────────────────────────────────────────────
+
+def test_model_presets_and_custom_choice():
+    assert models_for(AppSettings()) == PRESETS["balanced"] == {
+        "summary": "gpt-6.2-sol", "vision": "gpt-6.2-sol", "ask_ai": "gpt-5.6-luna", "digest": "gpt-5.6-luna"}
+    saver = AppSettings.model_validate({"models": {"preset": "saver", "summary": "ignored-unless-custom"}})
+    assert set(models_for(saver).values()) == {"gpt-5.6-luna"}
+    custom = AppSettings.model_validate({"models": {"preset": "custom", "summary": "gpt-6.1-sol", "ask_ai": "gpt-6.2-sol"}})
+    # A job left empty in custom falls back to the balanced choice.
+    assert models_for(custom) == {"summary": "gpt-6.1-sol", "vision": "gpt-6.2-sol", "ask_ai": "gpt-6.2-sol", "digest": "gpt-5.6-luna"}
+    assert model_for("ask_ai", custom) == "gpt-6.2-sol"
+
+
+def test_old_settings_file_without_models_uses_balanced():
+    with _TempSettings() as path:
+        path.write_text(json.dumps({"version": 1, "profile": {"program": "Demo"}}), encoding="utf-8")
+        loaded = load_settings()
+        assert loaded.profile.program == "Demo" and loaded.models.preset == "balanced"
+        assert model_for("summary") == "gpt-6.2-sol"  # read from the saved file
+
+
+def test_model_choice_refuses_odd_values():
+    for bad in ({"preset": "fastest"}, {"preset": "custom", "summary": "gpt\nCGU_API_KEY=x"}, {"preset": "custom", "vision": "a b"}):
+        try:
+            AppSettings.model_validate({"models": bad})
+        except ValidationError:
+            continue
+        raise AssertionError(f"accepted {bad}")
+
+
+def test_status_and_envelope_show_the_models():
+    with _TempSettings():
+        c = _client()
+        body = c.get("/api/settings").json()
+        assert body["status"]["models"] == PRESETS["balanced"]
+        meta = body["model_meta"]
+        assert [t["id"] for t in meta["tasks"]] == ["summary", "vision", "ask_ai", "digest"]
+        assert meta["presets"]["quality"]["ask_ai"] == "gpt-6.2-sol" and meta["default_preset"] == "balanced"
+        settings = body["settings"]
+        settings["models"] = {"preset": "custom", "summary": "gpt-6.1-sol", "vision": "", "ask_ai": "", "digest": ""}
+        r = c.put("/api/settings", json=settings)
+        assert r.status_code == 200 and r.json()["status"]["models"]["summary"] == "gpt-6.1-sol"
+
+
+def test_model_list_shows_chat_models_with_notes():
+    import os
+
+    def run(c, env, seen):
+        os.environ["CGU_API_KEY"] = KEY
+        body = c.get("/api/settings/models").json()
+        assert body["error"] is None
+        ids = [m["id"] for m in body["models"]]
+        assert ids == ["gpt-5.6-luna", "gpt-6.2-sol", "gemma-4-26b-a4b-it", "gpt-6.1-sol", "nemotron-3-super-120b-a12b"]
+        by_id = {m["id"]: m for m in body["models"]}
+        assert by_id["nemotron-3-super-120b-a12b"]["pictures"] is False and by_id["gpt-6.2-sol"]["pictures"] is True
+        assert "not for summaries" in by_id["gemma-4-26b-a4b-it"]["note"]
+        assert "Not tested" in by_id["gpt-6.1-sol"]["note"]
+        assert KEY not in json.dumps(body) and seen == [KEY]
+        assert TestClient(app, base_url="http://attacker.example").get("/api/settings/models").status_code == 403
+        os.environ.pop("CGU_API_KEY")
+        body = c.get("/api/settings/models").json()
+        assert body["models"] == [] and "Add your CGU AIR key" in body["error"]
+    _with_temp_env(run, ["nemotron-3-super-120b-a12b", "bge-m3", "gpt-6.1-sol", "gpt-6.2-sol", "gemma-4-26b-a4b-it", "gpt-5.6-luna"])
+
+    def offline(c, env, _):
+        os.environ["CGU_API_KEY"] = KEY
+        body = c.get("/api/settings/models").json()
+        assert body["models"] == [] and "Could not reach" in body["error"]
+    _with_temp_env(offline, ConnectionError("offline"))
+
+
+def test_prompt_tools_use_the_summary_model():
+    calls = []
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            calls.append(kwargs)
+            text = "You are CGU Mail Copilot. Today is {{today}}." if len(calls) == 1 else "Priority: Low"
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text), finish_reason="stop")])
+
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+    old = (settings_router.get_llm_client, settings_router.cgu_api_key)
+    settings_router.get_llm_client = lambda: fake_client
+    settings_router.cgu_api_key = lambda: "test-key"
+    try:
+        with _TempSettings():
+            save_settings(AppSettings.model_validate({"models": {"preset": "saver"}}))
+            c = _client()
+            r = c.post("/api/settings/write-prompt", json={"description": "Master's student, courses first."})
+            assert r.status_code == 200 and r.json()["model"] == "gpt-5.6-luna"
+            # Test the prompt uses the unsaved choice on the page, like the unsaved prompt.
+            unsaved = AppSettings.model_validate({"models": {"preset": "quality"}}).model_dump()
+            r = c.post("/api/settings/test-summary", json={"settings": unsaved, "email_text": "x" * 40})
+            assert r.status_code == 200 and r.json()["model"] == "gpt-6.2-sol"
+        assert [k["model"] for k in calls] == ["gpt-5.6-luna", "gpt-6.2-sol"]
+    finally:
+        settings_router.get_llm_client, settings_router.cgu_api_key = old
 
 
 def _main():

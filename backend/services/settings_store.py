@@ -11,9 +11,9 @@ import logging
 import os
 import tempfile
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
 from backend.deps import PROJECT_DIR
 from backend.services.prompts import DEFAULT_SUMMARY_INSTRUCTIONS
@@ -110,6 +110,21 @@ class FetchSettings(_Model):
     auto_interval_minutes: int = Field(default=30, ge=10, le=720)
 
 
+ModelPreset = Literal["saver", "balanced", "quality", "custom"]
+# A model id as CGU AIR lists it ("gpt-6.2-sol"); empty means "use the preset's model".
+ModelId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._:/-]{0,100}$")]
+
+
+class ModelSettings(_Model):
+    """Which CGU AIR model does each job. The preset decides unless it is "custom";
+    the four ids are read only then. See backend.services.model_routing."""
+    preset: ModelPreset = "balanced"
+    summary: ModelId = ""
+    vision: ModelId = ""
+    ask_ai: ModelId = ""
+    digest: ModelId = ""
+
+
 class AppSettings(_Model):
     version: int = 1
     profile: StudentProfile = Field(default_factory=StudentProfile)
@@ -118,6 +133,7 @@ class AppSettings(_Model):
     ask_ai: AskAISettings = Field(default_factory=AskAISettings)
     digest: DigestSettings = Field(default_factory=DigestSettings)
     fetch: FetchSettings = Field(default_factory=FetchSettings)
+    models: ModelSettings = Field(default_factory=ModelSettings)
 
 
 def default_settings() -> AppSettings:

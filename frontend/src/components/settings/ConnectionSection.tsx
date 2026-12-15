@@ -138,8 +138,9 @@ export default function ConnectionSection({ status, onRefresh, refreshing }: {
         </>} />
       <Row label="API base URL" ok={null} value={<code className="settings-code">{status.base_url}</code>}
         hint={<>Advanced: change <code className="settings-code">CGU_BASE_URL</code> in <code className="settings-code">.env</code>, then restart the backend.</>} />
-      <Row label="Models" ok={null} value={<>Text: <code className="settings-code">{status.text_model}</code> · Vision: <code className="settings-code">{status.vision_model}</code></>}
-        hint={<>Advanced: change <code className="settings-code">CGU_MODEL</code> and <code className="settings-code">CGU_VISION_MODEL</code> in <code className="settings-code">.env</code>, then restart the backend.</>} />
+      <Row label="Models" ok={null}
+        value={<>Summaries: <code className="settings-code">{status.models.summary}</code> · Pictures: <code className="settings-code">{status.models.vision}</code> · Ask AI: <code className="settings-code">{status.models.ask_ai}</code> · Digest: <code className="settings-code">{status.models.digest}</code></>}
+        hint="The saved choice. Change it under AI models below." />
     </Card>
   );
 }

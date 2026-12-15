@@ -7,6 +7,7 @@ import ProfileSection from '../components/settings/ProfileSection';
 import PromptsSection from '../components/settings/PromptsSection';
 import DefaultsSection from '../components/settings/DefaultsSection';
 import ConnectionSection from '../components/settings/ConnectionSection';
+import ModelsSection from '../components/settings/ModelsSection';
 import { Button } from '../components/settings/ui';
 import { C } from '../components/settings/theme';
 
@@ -88,7 +89,7 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
     profile: !sameSettings({ ...saved!, profile: draft.profile }, saved),
     prompts: JSON.stringify(draft.prompts) !== JSON.stringify(saved!.prompts),
     defaults: ['languages', 'ask_ai', 'digest', 'fetch'].some(k => JSON.stringify(draft[k as keyof AppSettings]) !== JSON.stringify(saved![k as keyof AppSettings])),
-    connection: false,
+    connection: JSON.stringify(draft.models) !== JSON.stringify(saved!.models),
   };
 
   const save = async () => {
@@ -162,7 +163,11 @@ export default function SettingsPage({ envelope, loadError, onSave, onReload, th
               onReset={() => setDraft({ ...draft, languages: defaults.languages, ask_ai: defaults.ask_ai, digest: defaults.digest, fetch: defaults.fetch })} />
           )}
           {section === 'connection' && (
-            <ConnectionSection status={envelope.status} refreshing={refreshing} onRefresh={refresh} />
+            <>
+              <ConnectionSection status={envelope.status} refreshing={refreshing} onRefresh={refresh} />
+              <ModelsSection models={draft.models} meta={envelope.model_meta} apiKeyConfigured={envelope.status.api_key_configured}
+                onChange={models => setDraft({ ...draft, models })} />
+            </>
           )}
         </div>
       </div>
@@ -234,6 +239,15 @@ function SettingsStyles() {
       .settings-segmented { display: inline-flex; gap: 2px; padding: 2px; background: var(--surface-3); border-radius: 7px; margin-bottom: 16px; }
       .settings-segment { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: none; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; }
       .settings-segment.is-active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+      /* AI models: one card per preset, the chosen one highlighted */
+      .settings-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .settings-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid ${C.inputBorder}; border-radius: var(--r-card); background: var(--surface); cursor: pointer; transition: border-color 150ms ease-out, background 150ms ease-out; }
+      .settings-choice:hover { border-color: ${C.accent}; }
+      .settings-choice.is-active { border-color: ${C.accent}; background: ${C.accentSoft}; }
+      .settings-choice input { margin-top: 3px; accent-color: ${C.accent}; flex-shrink: 0; }
+      .settings-choice:has(input:focus-visible) { outline: 2px solid ${C.accent}; outline-offset: 2px; }
+      .settings-choice-badge { font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; background: ${C.accent}; color: var(--on-accent); }
+      .settings-choice-models { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; font-size: 12px; color: ${C.muted}; }
       .settings-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); flex-shrink: 0; }
       .settings-var { font-family: inherit; font-size: 13px; padding: 5px 9px; border-radius: 6px; border: 1px dashed ${C.accent}; background: ${C.accentSoft}; color: ${C.accentDark}; cursor: pointer; }
       .settings-var:hover { background: var(--accent-soft-hover); }
@@ -257,7 +271,7 @@ function SettingsStyles() {
         .settings-nav-hint { display: none; }
       }
       @media (max-width: 760px) {
-        .settings-grid, .settings-result-row, .settings-status-row { grid-template-columns: minmax(0, 1fr); }
+        .settings-grid, .settings-result-row, .settings-status-row, .settings-choices { grid-template-columns: minmax(0, 1fr); }
       }
       @media (prefers-reduced-motion: reduce) {
         .settings-spin { animation: none; }

@@ -29,6 +29,7 @@ import fitz  # noqa: E402
 import email_processor as ep  # noqa: E402
 from backend.deps import extract_field, replace_field  # noqa: E402
 from backend.services.language_check import fix_language_slips, han_slips  # noqa: E402
+from backend.services import model_routing  # noqa: E402
 from backend.services.llm_calls import create_chat_completion, is_transient_api_error, rate_limit_delay  # noqa: E402
 from backend.services.settings_store import AppSettings  # noqa: E402
 from utils import fold_compat_cjk  # noqa: E402
@@ -417,10 +418,12 @@ class _ScriptedClient:
     def __init__(self, replies):
         self.replies = list(replies)
         self.prompts = []
+        self.models = []
         self.chat = types.SimpleNamespace(completions=self)
 
     def create(self, **kwargs):
-        self.prompts.append(kwargs["messages"][0]["content"])
+        self.models.append(kwargs["model"])
+        self.prompts.append(kwargs["messages"][0]["content"] if isinstance(kwargs["messages"][0]["content"], str) else "")
         content = self.replies.pop(0)
         return types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(content=content), finish_reason="stop")])
 
@@ -438,6 +441,24 @@ def test_summary_with_chinese_left_gets_one_fix_call():
         assert len(fake.prompts) == calls, (language, len(fake.prompts))
         assert summary.splitlines()[0] == f"Summary language: {language}"
         assert ("buổi講座" in summary) is (language == "Traditional Chinese")
+        assert fake.models == ["gpt-6.2-sol"] * calls  # the fix uses the summary's model
+
+
+def test_summary_and_pictures_use_the_models_from_settings():
+    saved = (ep.client, ep.load_settings, model_routing.load_settings)
+    chosen = AppSettings.model_validate({"models": {"preset": "custom", "summary": "gpt-6.1-sol", "vision": "gemma-4-26b-a4b-it"}})
+    fake = _ScriptedClient(["Extracted key text: Demo", "Priority: Low"])
+    ep.client, ep.load_settings = fake, lambda: chosen
+    model_routing.load_settings = lambda: chosen
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "poster.png"
+            fitz.open().new_page(width=50, height=50).get_pixmap().save(image)
+            ep.summarize_image_attachment(image)
+        ep.summarize_email_and_attachments("Email body", "No attachments.")
+    finally:
+        ep.client, ep.load_settings, model_routing.load_settings = saved
+    assert fake.models == ["gemma-4-26b-a4b-it", "gpt-6.1-sol"]
 
 
 def _main():

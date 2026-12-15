@@ -288,6 +288,56 @@ def _with_temp_db_and_client(mode, rows_summaries, run):
         digest_mod.DB_PATH, digest_mod.get_llm_client = orig_db, orig_client
 
 
+def test_endpoint_uses_the_digest_model_from_settings():
+    from backend.services import model_routing
+    from backend.services.settings_store import AppSettings
+    models = []
+
+    class Recording(_FakeCompletions):
+        def create(self, **kw):
+            models.append(kw["model"])
+            return super().create(**kw)
+
+    client = _FakeClient("ok")
+    client.chat.completions = Recording("ok")
+    original = model_routing.load_settings
+    model_routing.load_settings = lambda: AppSettings.model_validate({"models": {"preset": "custom", "digest": "gpt-6.1-sol"}})
+    try:
+        def run():
+            digest_mod.get_llm_client = lambda: client
+            return digest_mod.generate_digest(_req())
+        _with_temp_db_and_client("ok", [_summary("High")], run)
+    finally:
+        model_routing.load_settings = original
+    assert models == ["gpt-6.1-sol"]
+
+
+def test_prompt_states_todays_date():
+    # ASK-1: "Must do" and the weekly plan need today's date, as Ask AI already has.
+    from datetime import date
+    assert "Today's date: 2026-12-14." in digest_mod._build_prompt(_req(), "ctx", today=date(2026, 12, 14))
+    assert f"Today's date: {date.today().isoformat()}." in digest_mod._build_prompt(_req(), "ctx")
+
+
+def test_endpoint_sends_todays_date_to_the_model():
+    from datetime import date
+    prompts = []
+
+    class Recording(_FakeCompletions):
+        def create(self, **kw):
+            prompts.append(kw["messages"][-1]["content"])
+            return super().create(**kw)
+
+    client = _FakeClient("ok")
+    client.chat.completions = Recording("ok")
+
+    def run():
+        digest_mod.get_llm_client = lambda: client
+        return digest_mod.generate_digest(_req())
+    _with_temp_db_and_client("ok", [_summary("High")], run)
+    assert len(prompts) == 1 and f"Today's date: {date.today().isoformat()}." in prompts[0]
+
+
 def test_endpoint_success_returns_ids_and_count():
     resp = _with_temp_db_and_client(
         "ok", [_summary("High"), _summary("Low"), _summary("Medium")],
