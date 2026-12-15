@@ -49,7 +49,7 @@ export default function AppNav({ activeTab, onTabChange, dueCount, totalEmails, 
           <button type="button" className="nav-item" aria-current={current('settings')} onClick={() => onTabChange('settings')} title="Settings">
             <Settings size={17} aria-hidden="true" />
             <span className="nav-label">Settings</span>
-            {settingsNeedsAttention && <span className="attention-dot" role="img" aria-label="API key missing" title="CGU_API_KEY is missing" />}
+            {settingsNeedsAttention && <span className="attention-dot" role="img" aria-label="CGU AIR key missing" title="Add your CGU AIR key in Settings > Connection" />}
           </button>
         </div>
       </aside>

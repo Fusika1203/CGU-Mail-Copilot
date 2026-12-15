@@ -289,7 +289,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
                 {writing ? 'Writing…' : 'Write my prompt'}
               </Button>
               <span style={{ fontSize: 12, color: apiKeyConfigured ? C.faint : C.warn }}>
-                {apiKeyConfigured ? 'Uses one CGU AIR call (about 10–60 s).' : 'Needs CGU_API_KEY in .env. See the Connection section.'}
+                {apiKeyConfigured ? 'Uses one CGU AIR call (about 10–60 s).' : 'Add your CGU AIR key in Settings > Connection first.'}
               </span>
               <span style={{ marginLeft: 'auto', fontSize: 12, color: C.faint, fontVariantNumeric: 'tabular-nums' }}>
                 {description.length.toLocaleString()} / {meta.max_description_chars.toLocaleString()}
@@ -355,7 +355,7 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
             </Button>
             <Button variant="ghost" onClick={() => setTestText(SAMPLE_NOTICE)}><FlaskConical size={14} aria-hidden="true" /> Use sample notice</Button>
             <span style={{ fontSize: 12, color: apiKeyConfigured ? C.faint : C.warn }}>
-              {apiKeyConfigured ? 'Uses one CGU AIR call (about 10–60 s).' : 'Needs CGU_API_KEY in .env. See the Connection section.'}
+              {apiKeyConfigured ? 'Uses one CGU AIR call (about 10–60 s).' : 'Add your CGU AIR key in Settings > Connection first.'}
             </span>
           </div>
           {testError && <p role="alert" style={{ fontSize: 12, color: C.danger, marginTop: 10 }}>{testError}</p>}

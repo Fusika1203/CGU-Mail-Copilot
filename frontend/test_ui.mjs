@@ -1,7 +1,7 @@
 // UI smoke test against the running app (Vite on :5173, FastAPI on :8001).
-// Assertions adapt to whatever is in the database. /api/chat, /api/digest
-// and /api/fetch are intercepted with fixtures, so the script spends no
-// CGU AIR quota and never changes Outlook or SQLite (Mark as done lives in
+// Assertions adapt to whatever is in the database. /api/chat, /api/digest,
+// /api/fetch and /api/settings/api-key are intercepted with fixtures, so the script spends no
+// CGU AIR quota and never changes Outlook, SQLite or .env (Mark as done lives in
 // localStorage and is undone at the end).
 //
 // Chrome path: set CHROME=/path/to/chrome, otherwise the usual install for this OS.
@@ -58,6 +58,7 @@ const tab = label => clickButton(label, '.nav');
 
 // ─── Fixtures for /api/chat, /api/digest, /api/fetch ────────────────────────────────────
 const chatRequests = [];
+const keyRequests = [];
 let chatMode = 'match';
 let firstId = null;
 await page.setRequestInterception(true);
@@ -79,6 +80,10 @@ page.on('request', async request => {
     return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({
       digest: `# Digest\n\n## Act now\n- Something to do [Email #${firstId}]`, email_count: 1, email_ids_used: firstId ? [firstId] : [],
     }) });
+  }
+  if (url.includes('/api/settings/api-key')) { // never touch the real key or .env
+    keyRequests.push(request.method());
+    return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ warning: null }) });
   }
   if (url.includes('/api/fetch')) { // never touch Outlook: one saved and one failed email
     if (request.method() !== 'POST') return request.abort();
@@ -294,6 +299,24 @@ await sleep(500);
 const t8 = await text();
 check(t8.includes('Student profile') && t8.includes('Prompts') && t8.includes('Connection'), 'Settings sections listed');
 check(t8.includes('All changes saved') || t8.includes('unsaved'), 'Save bar visible');
+
+await clickButton('Connection', '.settings-nav');
+const t8c = await text();
+const order = ['Mail fetch', 'Settings file', 'Email database', 'CGU AIR API key', 'API base URL', 'Models'].map(l => t8c.indexOf(l));
+check(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), 'Connection rows in order', JSON.stringify(order));
+if (t8c.includes('Saved on this computer') && await page.$('.settings-btn-group')) {
+  await clickButton('Check', '.settings-btn-group');
+  check((await text()).includes('CGU AIR accepted the key'), 'Check key shows the result (fixture)');
+  await clickButton('Replace', '.settings-btn-group');
+  check(await page.$eval('#cgu-api-key', el => el.type === 'password'), 'Replace shows a password field');
+  await clickButton('Cancel', '.settings-keyrow');
+  check(await page.$('#cgu-api-key') === null, 'Cancel goes back to the saved key');
+} else {
+  await page.type('#cgu-api-key', 'sk-mercury-test-0000000000000000');
+  await clickButton('Save key', '.settings-keyrow');
+  check((await text()).includes('Saved and checked'), 'Save key shows the result (fixture)');
+}
+check(!keyRequests.includes('DELETE'), 'The key is never removed by the test');
 
 // ─── 8b. Appearance ────────────────────────────────────────────────────────────
 console.log('\n[8b] APPEARANCE');

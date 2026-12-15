@@ -4,6 +4,7 @@ import html
 import os
 import re
 import warnings
+from pathlib import Path
 
 import httpx
 from dotenv import dotenv_values
@@ -20,6 +21,36 @@ def load_env_file(path) -> None:
     for key, value in dotenv_values(path).items():
         if value:
             os.environ[key] = value
+
+def write_env_value(path, key: str, value: str, template=None) -> None:
+    """Set ``KEY=value`` in a .env file and keep every other line as it was.
+
+    A missing file starts as a copy of ``template`` (.env.example). Duplicate lines for
+    the key are dropped. The caller must validate ``value``: a newline would add a variable.
+    """
+    path = Path(path)
+    if path.exists():
+        lines = path.read_text(encoding="utf-8").splitlines()
+    elif template is not None and Path(template).exists():
+        lines = Path(template).read_text(encoding="utf-8").splitlines()
+    else:
+        lines = []
+    is_key = re.compile(rf"^\s*(?:export\s+)?{re.escape(key)}\s*=")
+    out: list[str] = []
+    written = False
+    for line in lines:
+        if is_key.match(line):
+            if not written:
+                out.append(f"{key}={value}")
+                written = True
+            continue
+        out.append(line)
+    if not written:
+        out.append(f"{key}={value}")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
 
 def create_cgu_client(api_key: str, base_url: str) -> OpenAI:
     """

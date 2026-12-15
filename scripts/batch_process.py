@@ -30,7 +30,7 @@ from db_writer import (
 load_dotenv()
 
 CGU_API_KEY = os.getenv("CGU_API_KEY")
-CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/cgullmapi/v1")
+CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
 
 
 def check_cgu_usage() -> None:

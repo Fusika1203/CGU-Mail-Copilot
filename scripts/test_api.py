@@ -12,7 +12,7 @@ from utils import create_cgu_client
 load_dotenv()
 
 CGU_API_KEY = os.getenv("CGU_API_KEY")
-CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/cgullmapi/v1")
+CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
 CGU_MODEL = os.getenv("CGU_MODEL", "gpt-5.6-luna")
 CGU_VERIFY_SSL = os.getenv("CGU_VERIFY_SSL", "true").lower() != "false"
 

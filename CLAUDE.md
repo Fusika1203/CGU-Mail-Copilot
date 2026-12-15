@@ -7,12 +7,14 @@ Stack: Python FastAPI backend, React 19 + TypeScript + Vite 8 + Tailwind 4 front
 ## Run
 
 ```powershell
-python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
-copy .env.example .env          # add CGU_API_KEY
+setup.bat                       # Windows one-click install: checks Python 3.11+ and Node 20.19+, .venv, pip, npm (/quiet skips questions)
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt   # or by hand
 python scripts/seed_demo_db.py  # 12 simulated emails into data/emails.db
 uvicorn backend.main:app --port 8001 --reload
 cd frontend; npm install; npm run dev   # http://localhost:5173, proxies /api to :8001
 ```
+
+The CGU AIR key is entered in Settings > Connection, which writes it to `.env` (or copy `.env.example` to `.env` by hand).
 
 `start-mail-copilot.bat` starts both on Windows. Ports must match: Vite proxy targets 8001, CORS allows 5173.
 
@@ -90,6 +92,7 @@ Suggested next step (English):
 - Prompts ask the model not to use the em dash; keep that rule when editing.
 - "No action required" is always written in English (the app matches it). Older summaries may hold a translation, so `isNoAction()` (lib/notice.ts) and `NO_ACTION` (routers/digest.py) also accept Chinese, Vietnamese and Thai forms; keep the two lists in step. The to-do check (`requiresAction()` / `_needs_action()`) reads the English copy first and also treats text starting "No action…", "No required action…" or "Optional…" as nothing to do; that starts-with rule stays out of `isNoAction()`, which `isEmptyValue()` uses to hide fields.
 - `.env` is loaded by `utils.load_env_file()`: it overrides the shell, but blank entries (`CGU_API_KEY=`) are skipped.
+- The key: Settings > Connection calls `PUT /api/settings/api-key`. The backend checks it with `models.list()` (no AI call; a 401 or 403 is refused, a network error saves with a warning), writes it with `utils.write_env_value()`, and sets `os.environ` so it works without a restart. Read it with `deps.cgu_api_key()`, never a module constant, and pass a saved key to `email_processor.set_api_key()`. Only `[A-Za-z0-9._-]` is accepted, so a pasted value cannot add a line to `.env`. The key endpoints refuse a non-local Host or Origin (DNS rebinding, other websites), and no response ever contains the key. Default base URL: `https://air.cgu.edu.tw/mercuryapi/v1` (the service is now called Mercury API; the old `/cgullmapi/v1` path reaches the same server).
 
 ## Deadline tracking
 

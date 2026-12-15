@@ -3,8 +3,13 @@ setlocal
 set "PROJECT_DIR=%~dp0"
 
 if not exist "%PROJECT_DIR%.venv\Scripts\python.exe" (
-  echo ERROR: Python virtual environment was not found.
-  echo Expected: %PROJECT_DIR%.venv\Scripts\python.exe
+  echo ERROR: The app is not installed yet. Run setup.bat first.
+  pause
+  exit /b 1
+)
+
+if not exist "%PROJECT_DIR%frontend\node_modules" (
+  echo ERROR: The frontend packages are missing. Run setup.bat first.
   pause
   exit /b 1
 )

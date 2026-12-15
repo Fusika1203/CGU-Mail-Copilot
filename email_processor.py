@@ -22,14 +22,21 @@ from utils import clean_text, create_cgu_client, load_env_file, get_latest_inbox
 load_env_file(Path(__file__).resolve().parent / ".env")
 
 CGU_API_KEY = os.getenv("CGU_API_KEY")
-CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/cgullmapi/v1")
+CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
 CGU_MODEL = os.getenv("CGU_MODEL", "gpt-5.6-luna")
 CGU_VISION_MODEL = os.getenv("CGU_VISION_MODEL", "gpt-5.6-luna")
 
 if not CGU_API_KEY:
-    raise ValueError("Missing CGU_API_KEY. Please set it in your .env file.")
+    raise ValueError("Missing CGU_API_KEY. Add your key in Settings > Connection, or set it in .env.")
 
 client = create_cgu_client(CGU_API_KEY, CGU_BASE_URL)
+
+
+def set_api_key(api_key: str) -> None:
+    """Use a new key from now on (called when the key is saved in Settings)."""
+    global CGU_API_KEY, client
+    CGU_API_KEY = api_key
+    client = create_cgu_client(api_key, CGU_BASE_URL)
 
 PROJECT_DIR = Path(__file__).resolve().parent
 ATTACHMENT_DIR = PROJECT_DIR / "data" / "attachments"
