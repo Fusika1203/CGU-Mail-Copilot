@@ -47,10 +47,11 @@ One JSON object per line:
 - Never present numbers from unverified questions as results. Report counts as well as rates (for example 9 of 11).
 - A change is adopted only if mean hit@5 rises by at least 0.03, no language drops by more than 0.02, and no-match does not get worse.
 
-## Status on 14 December 2026
+## Status on 16 December 2026
 
 - `golden.jsonl` holds 16 base questions (11 answerable, 5 unanswerable) on the demo emails, in English, Chinese, Vietnamese and Thai: 64 lines, first drafted by an AI agent.
-- Checked: th by Por and vi by Fusika, both native speakers (12 and 14 December); en by Fusika (14 December). Five English lines were reworded to match the Vietnamese and Chinese meaning: q01 (international student scholarship), q04 and q09 (thesis defense), q08 (down for maintenance), q11 ("December 15" instead of `2026-12-15`). zh stays `verified: false` until HengB checks it, so do not report zh numbers as results yet.
+- Checked: th by Por and vi by Fusika, both native speakers (12 and 14 December); en by Fusika (14 December). Five English lines were reworded to match the Vietnamese and Chinese meaning: q01 (international student scholarship), q04 and q09 (thesis defense), q08 (down for maintenance), q11 ("December 15" instead of `2026-12-15`). zh checked by HengB, a native speaker (16 December); two lines were reworded to sound like a student: q06 (關於…應用在) and q11 (`12/15` instead of `115年12月15日`).
 - With `--today 2026-12-11` on all 64 lines, `fix/vietnamese-search` changes only Vietnamese: no match 0/5 to 4/5, and 7.0 to 1.94 emails per question; hit@5 stays 11/11. The Vietnamese search was built while looking at the dev questions, so quote the test split.
-- `date_formats.jsonl` holds 25 formats; `check_dates.py` finds 11 correct on `a3d860c`. The misses are the test list for RET-2.
+- On `main` after #28 (`5c3a669`), all 64 lines with `--today 2026-12-11`: hit@5 zh 11/11, en 11/11, vi 11/11, th 10/11 (miss: q08, system maintenance); no match 5/5 in every language. These are 16 questions on 12 demo emails: a regression check, not a benchmark.
+- `date_formats.jsonl` holds 25 formats; `check_dates.py` found 11 correct on `a3d860c` and 25 on `5c3a669` (after RET-2).
 - `eval/runs/` is ignored by git, so a run on a real inbox (`--db`) stays on your computer. To share a run on the demo emails, add it with `git add -f`.
