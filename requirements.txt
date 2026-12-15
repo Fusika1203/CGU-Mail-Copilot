@@ -1,6 +1,6 @@
 # Python dependencies, pinned to the versions the app is tested with.
 # Direct: fastapi, uvicorn (+httptools, websockets), openai, python-dotenv, httpx,
-# PyMuPDF, pypdf, python-docx, openpyxl, lxml, numpy, requests; pywin32 on Windows only
+# PyMuPDF, pypdf, python-docx, openpyxl, olefile (.doc), lxml, numpy, requests; pywin32 on Windows only
 # (Outlook fetch). Everything else is a dependency of those.
 annotated-doc==0.0.7
 annotated-types==0.7.0
@@ -20,6 +20,7 @@ idna==3.18
 jiter==0.15.0
 lxml==6.1.1
 numpy==2.4.6
+olefile==0.47
 openai==2.43.0
 openpyxl==3.1.5
 pydantic==2.13.4

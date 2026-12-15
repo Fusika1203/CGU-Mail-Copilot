@@ -165,3 +165,29 @@ def print_email_menu(mail_items) -> None:
         print(f"   Received: {received_time}")
         print(f"   Attachment count: {attachment_count}")
         print()
+
+
+_COMPAT_CJK: dict[int, str] | None = None
+
+
+def fold_compat_cjk(text: str) -> str:
+    """Turn Kangxi radicals and CJK compatibility ideographs into the usual characters.
+
+    Many Taiwanese PDFs store 日 and 月 as the look-alike radicals ⽇ (U+2F47) and ⽉ (U+2F49),
+    so "12⽉15⽇" is not the date "12月15日" for a search or a date check. One PDF in five
+    in a CGU inbox had them.
+    """
+    global _COMPAT_CJK
+    if _COMPAT_CJK is None:
+        import unicodedata
+
+        table = {}
+        for start, end in ((0x2E80, 0x2FDF), (0xF900, 0xFAFF)):
+            for code in range(start, end + 1):
+                folded = unicodedata.normalize("NFKC", chr(code))
+                if folded != chr(code) and len(folded) == 1:
+                    table[code] = folded
+        # Radical look-alikes that NFKC leaves alone; ⺠ turns up in 民國 dates.
+        table.update({0x2EA0: "民", 0x2EC4: "西", 0x2ED1: "長", 0x2ED8: "青", 0x2EDD: "食"})
+        _COMPAT_CJK = table
+    return text.translate(_COMPAT_CJK)

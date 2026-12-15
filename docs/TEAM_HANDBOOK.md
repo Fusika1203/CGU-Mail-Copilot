@@ -22,7 +22,7 @@ This handbook explains what we promised, what the app does today, what needs wor
 - The app runs from end to end: Inbox, Ask AI, Digest, Fetch and Settings all exist.
 - On 11 and 12 December we merged deadline-change tracking (with stricter rules), Mac support, automatic fetch, "summarize again", much better Thai search, a newest-first Inbox and "Write my prompt". [Section 2.1](#21-finished) has the list.
 - The feature that makes us different, **Verified / Check original** with the source sentence, is not built yet.
-- Search works in English, Vietnamese and most Thai questions. Vietnamese still returns many unrelated emails, and Chinese still misses some questions, including the dormitory deadline.
+- Search works in English, Vietnamese and most Thai questions. Chinese still misses some questions, including the dormitory deadline. Vietnamese questions no longer return many unrelated emails (`fix/vietnamese-search`, not merged yet).
 - We have no evaluation results yet. The golden questions and the scoring script have started on the branch `eval/eval-1-golden-set`, which is not merged. Technical strength is 60% of the grade, so this is as important as any feature.
 
 **Dates:** feature freeze 14 December · **poster file due 16 December, 2 PM** · final presentation 21 December · final report 25 December.
@@ -46,11 +46,11 @@ Sources: the submitted proposal and the proposal deck. **Working** means the cod
 | Action card in the student's language plus English | Understand a Chinese notice in seconds | Working | |
 | Priority based on a personal profile | The urgent few come first | Working. "Write my prompt" (Settings > Prompts) turns a short self-description into the summary prompt, but new users are still not asked for a profile | [PERS-2](#fusika-next) |
 | "✓ Applies to you" on the card (slide 6) | Answers "is this for me?" | Missing. The profile affects priority, but the card does not say who the notice is for | [PERS-1](#fusika-next) |
-| Reads PDF, Word, Excel and poster attachments | The key detail is often in the file | Working, with gaps: mixed PDFs, old Office files, long files | [FETCH-4](#por-next), [OPS-4](#shared-tasks) |
+| Reads PDF, Word, Excel and poster attachments | The key detail is often in the file | Working. On `fix/vietnamese-search`, scanned and poster pages inside a PDF, `.doc`, `.odt` and `.pptx` are read too. Still open: `.xls`, and telling the student when part of a file was skipped | [FETCH-4](#por-next), [OPS-4](#shared-tasks) |
 | **Verified / Check original**, with the source sentence (slides 5, 6, 11) | Trust a date without reading Chinese | **Missing.** The app does not save the original text, so nothing can be checked against it | [CARD-1, CARD-2](#card-1) |
 | All / This week / Missed / Later / Done | See what is due now | Working. All lists the newest email first, and each view can sort by "Due soonest". Urgent emails without a date still go to Later | [UI-1](#fusika-next) |
-| Ask AI in any language, with citations | Ask without knowing the Chinese office name | Mostly working. It understands "this week" and remembers 10 turns. Gaps in Chinese, unrelated emails in Vietnamese | [RET-1](#ret-1) to [RET-4](#ret-4) |
-| "No match" instead of a guess, and which office to ask (slide 7) | No confident wrong answers | Partly. The reply names no office, and Vietnamese questions rarely get "no match" | [RET-3](#ret-3), [ASK-2](#ask-1) |
+| Ask AI in any language, with citations | Ask without knowing the Chinese office name | Mostly working. It understands "this week" and remembers 10 turns. Gaps in Chinese. Unrelated emails in Vietnamese are fixed on `fix/vietnamese-search` | [RET-1](#ret-1) to [RET-4](#ret-4) |
+| "No match" instead of a guess, and which office to ask (slide 7) | No confident wrong answers | Partly. The reply names no office. Vietnamese questions get "no match" on `fix/vietnamese-search`; English and Thai still miss some | [RET-3](#ret-3), [ASK-2](#ask-1) |
 | Digest with citations | One plan for the week | Working | |
 | Fetch from Outlook or Apple Mail, skip duplicates | One click, no wasted quota | Working on Windows with classic Outlook, and on a Mac with Apple Mail. Can also run automatically (off by default). The full log opens with "Show details" | [FETCH-2, FETCH-3](#por-next) |
 | `.eml` upload (slide 9, marked "planned") | Works without Outlook or Apple Mail | Missing | [FETCH-1](#por-next) |
@@ -76,6 +76,8 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | A confirmation step before the profile is reset | Por | #15 |
 | Stricter deadline-change rules ([DL-1](#dl-1)); the digest preview labels the newer email it adds | Fusika | #17 |
 | The Inbox lists the newest first, with a sort menu; the fetch log behind "Show details"; plainer Settings text | Fusika | #17 |
+| Vietnamese search uses pairs of syllables ([RET-1](#ret-1), [RET-3](#ret-3)); "No mandatory action" is no longer a to-do; the summary prompt converts ROC dates in every field | Fusika | `fix/vietnamese-search` |
+| Attachments: PDFs are read page by page, so scanned and poster pages reach the vision model ([FETCH-4](#por-next)); PyMuPDF replaces pypdf; `.doc`, `.odt` and `.pptx` are read; CGU AIR rate limits are waited out instead of losing the poster; Chinese left in a reading-language field is rewritten with one short extra call; Vietnamese summaries use one fixed word per office and study term | Fusika | `fix/vietnamese-search` |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
 | `setup.bat` installs everything; the CGU AIR key is added and checked in Settings > Connection | Fusika | `feat/api-key-setup` |
@@ -110,7 +112,7 @@ Read one of these paths from start to finish before you change anything on it.
 1. [FetchPage.tsx](../frontend/src/pages/FetchPage.tsx) calls `POST /api/fetch`.
 2. [fetch.py](../backend/routers/fetch.py) `_sync_fetch` takes the fetch lock, then `_fetch_new_mail` reads Outlook or Apple Mail (`_mail_source`), skips saved and forwarded emails, and streams the progress. Automatic fetch (`auto_fetch_loop`) uses the same path.
 3. [db_writer.py](../db_writer.py) `summarize_selected_email` runs the pipeline for one email.
-4. [email_processor.py](../email_processor.py) reads the body (`build_email_metadata_and_body`) and each attachment (`process_attachment`), then calls the model (`summarize_email_and_attachments`).
+4. [email_processor.py](../email_processor.py) reads the body (`build_email_metadata_and_body`) and the attachments (`build_attachment_context`, which calls `process_attachment` for each file and `read_pdf` for a PDF), then calls the model (`summarize_email_and_attachments`).
 5. [prompts.py](../backend/services/prompts.py) `build_summary_prompt` builds the prompt from the profile, the editable instructions and the locked output format.
 6. `save_summary_record` in [db_writer.py](../db_writer.py) saves **only the summary text**. The original body and attachment text are dropped here.
 7. [deps.py](../backend/deps.py) `db_rows_to_summaries` splits the summary into fields for the Inbox, Ask AI and Digest.
@@ -145,6 +147,7 @@ Most hidden bugs come from changing only one of these.
 | How the CGU AIR key is read or saved | `cgu_api_key()` in [deps.py](../backend/deps.py) (never a module constant), the key endpoints in [settings.py](../backend/routers/settings.py), `set_api_key()` in [email_processor.py](../email_processor.py), [test_settings.py](../tests/test_settings.py) |
 | The sample summary prompt | `DEFAULT_SUMMARY_INSTRUCTIONS` in [prompts.py](../backend/services/prompts.py) and [test_settings.py](../tests/test_settings.py). "Write my prompt" rewrites this sample (`PROMPT_WRITER_REQUEST`), so try it once after the change |
 | The list of languages | [schemas.py](../backend/schemas.py), [settings_store.py](../backend/services/settings_store.py), [settings.ts](../frontend/src/lib/settings.ts), [notice.ts](../frontend/src/lib/notice.ts), [summaryFields.ts](../frontend/src/lib/summaryFields.ts), `NO_MATCH_MESSAGES` in [chat.py](../backend/routers/chat.py) |
+| The Vietnamese word for an office or a study term | `READING_LANGUAGE_TERMS` in [prompts.py](../backend/services/prompts.py) and `CONCEPT_GROUPS` in [retrieval.py](../backend/services/retrieval.py), so search finds what the summaries write |
 
 ### 3.4 What already works well, and must stay
 
@@ -162,7 +165,7 @@ Most hidden bugs come from changing only one of these.
 | Action | Calls to CGU AIR |
 | --- | --- |
 | Scanning the mail app, searching saved emails, or linking deadline changes | 0 |
-| Summarizing one email, or "summarize again" | 1, plus 1 for each image, plus up to 3 for each scanned PDF |
+| Summarizing one email, or "summarize again" | 1, plus 1 for each image, plus 1 for each scanned or poster page of a PDF (at most 4 per PDF), plus 1 when Chinese is left in a reading-language field (about 1 email in 20) |
 | One Ask AI question | 1, or 0 when nothing matches |
 | One digest | 1 |
 | "Test" button in Settings > Prompts | 1 |
@@ -191,9 +194,10 @@ Leads come from slide 2. Owners are suggestions: swap if it suits you better, bu
 
 - **Problem:** the search drops every word shorter than 3 letters. `ký túc xá` (dormitory) becomes only `tuc`, and `thẻ` (card) is removed because it looks like the English word "the". "AI" cannot be searched at all. A Chinese question stays as one long word, such as `宿舍申請什麼時候截止`. No email contains that whole string, so it always counts as a word that did not match.
 - **What #10 changed:** there are now 33 hand-written topic groups (17 before), and dormitory is one of them. This helps, but "宿舍申請什麼時候截止？" still finds **nothing**: the long word and the topic "截止" both fail, and the weak-match rule then removes the right email. Topics outside the groups, such as health check and insurance, still depend on single words.
-- **Where:** [retrieval.py](../backend/services/retrieval.py) `_tokenize` ([L242-L254](../backend/services/retrieval.py#L242-L254)), `TOKEN_RE` (L147), `STOPWORDS` (L23-L31), and the weak-match rule ([L652-L666](../backend/services/retrieval.py#L652-L666)).
+- **Where:** [retrieval.py](../backend/services/retrieval.py) `_tokenize` ([L288-L300](../backend/services/retrieval.py#L288-L300)), `TOKEN_RE` (L185), `STOPWORDS` (L25-L38), and the weak-match rule ([L873-L903](../backend/services/retrieval.py#L873-L903)).
 - **Fix:** one tokenizer that treats each language differently. Vietnamese: keep 2-letter syllables, add pairs of syllables, and use its own stopword list before accents are removed. Chinese: pairs of characters. English: allow short terms such as AI, CV, ID and TA. Thai stays as it is, unless Por adds a word splitter ([RET-4](#ret-4)).
 - **Done when:** the dormitory question in section 5 ranks email #3 first in English, Vietnamese and Chinese, with a new test for each, and the existing search tests still pass. Vietnamese and Thai already do this today, so protect them with tests first.
+- **Vietnamese and acronyms done on `fix/vietnamese-search`:** a question with Vietnamese accents (or, typed without them, two common Vietnamese words) searches pairs of syllables (`sinh viên`, `ký túc`). Its stopwords are compared with their accents, so `thẻ` is no longer "the". A syllable alone keeps its accents, so `đóng` (pay) is not `đông` (winter); old and new tone placement (`hoà`, `hòa`) match. Single syllables only help ranking. AI, CV and ID are searched in every language. The Vietnamese dormitory question now returns 2 emails instead of 8, with #3 first. **Still open:** Chinese pairs of characters.
 
 <a id="ret-2"></a>
 #### RET-2 · Some date questions still fail · Now
@@ -203,7 +207,7 @@ Leads come from slide 2. Owners are suggestions: swap if it suits you better, bu
 - **Still open:**
   1. "What is due on 15 December?" returns nothing, although email #1 gives that date. The rule that filters weak matches counts "due" and "December" as two words that did not match.
   2. The year is lost in `民國115年12月15日`, in `繳費至115年12月15日止`, in `2026年12月15日` and in `115/12/15`. Only a plain `115年12月15日` with nothing before it keeps its year. `115.12.15` and `15 ธันวาคม 2569` are not recognized at all.
-- **Where:** [retrieval.py](../backend/services/retrieval.py) `extract_date_signals` ([L283-L346](../backend/services/retrieval.py#L283-L346), mainly L306 and L315) and the weak-match rule in `_score_document` ([L652-L666](../backend/services/retrieval.py#L652-L666)).
+- **Where:** [retrieval.py](../backend/services/retrieval.py) `extract_date_signals` ([L491-L557](../backend/services/retrieval.py#L491-L557), mainly L514 and L523) and the weak-match rule in `_score_document` ([L873-L903](../backend/services/retrieval.py#L873-L903)).
 - **Fix:** replace `\b` with `(?<!\d)` before ROC years, and accept 4-digit years before `年`. Do not count month names as search words, and count a matched topic such as "deadline" as a match.
 - **Done when:** "What is due on 15 December?" returns emails #1 and #11 (the correction mentions the old date), and every format in HengB's list ([ROC-1](#hengb-next)) has a test.
 
@@ -212,19 +216,20 @@ Leads come from slide 2. Owners are suggestions: swap if it suits you better, bu
 
 - **Problem:** common syllables are enough to match. In a small check, each Vietnamese question returned the right email plus about 6 unrelated ones, out of 12. "Mật khẩu wifi thư viện là gì?" (What is the library wifi password?) returns four emails, with the **phishing email first**. A question about tuition returns six, although no notice mentions tuition. The model then has to write an answer from unrelated emails.
 - **Also in Thai since #10:** "จ่ายค่าเทอมเมื่อไหร่" (When do I pay tuition?) returns six emails, because `เทอม` (semester) is part of the word for tuition.
-- **Where:** `MIN_RELEVANCE_SCORE` (L21) and the checks at the end of `_score_document` ([L646-L666](../backend/services/retrieval.py#L646-L666)).
+- **Where:** `MIN_RELEVANCE_SCORE` (L21) and the checks at the end of `_score_document` ([L864-L903](../backend/services/retrieval.py#L864-L903)).
 - **Fix:** after RET-1, give pairs of syllables more weight than single ones, then choose the threshold on questions that have no answer. Do not tune it on the test questions.
 - **Done when:** on the development questions, at least 80% of unanswerable questions get "no match", and no more than 10% of answerable ones do.
+- **Vietnamese done on `fix/vietnamese-search`, without changing the threshold.** Pairs of syllables (RET-1) did most of it. One more rule: a single syllable is not enough when the question asks more ("đóng" must not answer a question about tuition). On the 16 Vietnamese golden questions, which are still drafts ([EVAL-1](#eval-1)): dev "no match" 2 of 2 (was 0 of 2), test 2 of 3 (was 0 of 3), every answerable question still found (11 of 11), and 1.9 emails per question instead of 7.0. On 22 more Vietnamese questions written afterwards and not used for tuning: 7 of 7 and 15 of 15. English, Chinese and Thai results did not change. **Still open:** the Thai tuition question, and "When is the graduation ceremony?" in English and Vietnamese still returns email #7, which mentions graduation.
 
 <a id="card-1"></a>
 #### CARD-1 and CARD-2 · Verified deadlines with the source sentence · Now
 
 This is the main promise of our proposal. Start with the **deadline** field only. Add other fields if there is time.
 
-- **Problem:** the original text is thrown away after the summary is written, and only email IDs are checked. A wrong date with a valid citation passes every check we have ([chat.py L136-L152](../backend/routers/chat.py#L136-L152)).
-- **CARD-1, keep the source:** add a table, for example `email_sources(message_uid, source, page, kind, text)`, where `kind` is `text` or `image`. Both texts are already available in `summarize_selected_email` ([db_writer.py L266-L295](../db_writer.py#L266-L295)).
+- **Problem:** the original text is thrown away after the summary is written, and only email IDs are checked. A wrong date with a valid citation passes every check we have ([chat.py L137-L153](../backend/routers/chat.py#L137-L153)).
+- **CARD-1, keep the source:** add a table, for example `email_sources(message_uid, source, page, kind, text)`, where `kind` is `text` or `image`. Both texts are already available in `summarize_selected_email` ([db_writer.py L266-L280](../db_writer.py#L266-L280)).
 - **CARD-2, check the date:**
-  1. The prompt already asks for `Deadline sources: - date | what | where it appears` ([prompts.py L156](../backend/services/prompts.py#L156)), and the card shows it under "Date sources". Add a fourth part, the **exact quote**, instead of inventing a second format.
+  1. The prompt already asks for `Deadline sources: - date | what | where it appears` ([prompts.py L158](../backend/services/prompts.py#L158)), and the card shows it under "Date sources". Add a fourth part, the **exact quote**, instead of inventing a second format.
   2. Add `backend/services/verify.py`, with no AI in it. It checks that the quote really occurs in the saved text (ignore spaces and full-width differences) and that the date in the quote converts to the date on the card.
   3. Return the status and the quote from the API, and show **✓ Verified** or **Check original** in [EmailDetail.tsx](../frontend/src/components/inbox/EmailDetail.tsx). Por leads the design.
 - **Do not forget "summarize again".** It replaces only the summary ([emails.py L113-L136](../backend/routers/emails.py#L113-L136)). It must also save the new source text and check the date again, or an old badge will sit next to a new date.
@@ -238,7 +243,7 @@ This is the main promise of our proposal. Start with the **deadline** field only
 | --- | --- | --- | --- |
 | **PERS-1** Next | The card does not say whether the notice applies to the student, although the prompt already decides this in Step 1. | [prompts.py L41-L45](../backend/services/prompts.py#L41-L45) and the output format | The card shows Yes, No or Not sure with a short reason. Change the output format once, together with CARD-2. |
 | **PERS-2** Next | New users are not asked for a profile. Everyone starts as a master's student interested in AI. "Write my prompt" helps only once the student opens Settings. | [settings_store.py L52-L62](../backend/services/settings_store.py#L52-L62). `GET /api/settings` already returns `settings_file_exists` | On the first run, the app asks for the profile and reading language (storyboard frame 1). |
-| **RET-5** Next | Any question with 3 search words or fewer is treated as a follow-up. After a scholarship question, "When is the thesis deadline?" also searches for scholarships. With 10 turns of memory, this happens more often. | `is_follow_up` ([L732-L741](../backend/services/retrieval.py#L732-L741)) | Only clear markers ("it", "còn… thì sao", "那…呢") join the previous question. |
+| **RET-5** Next | Any question with 3 search words or fewer is treated as a follow-up. After a scholarship question, "When is the thesis deadline?" also searches for scholarships. With 10 turns of memory, this happens more often. | `is_follow_up` ([L969-L986](../backend/services/retrieval.py#L969-L986)) | Only clear markers ("it", "còn… thì sao", "那…呢") join the previous question. **Vietnamese done on `fix/vietnamese-search`:** markers keep their accents (`đó` matched the English "do"), "bao giờ", "lúc" and "thì" no longer count, and a Vietnamese question must be 2 syllables or shorter. On a 733-email inbox, 0 of 12 new Vietnamese questions are treated as follow-ups (2 before). Still open: the 3-word rule in English. |
 | **RET-6** Next | No semantic search, so a Vietnamese question cannot find a Chinese sentence that uses other words. | WP4 in [MULTILINGUAL_RAG_PLAN.md](MULTILINGUAL_RAG_PLAN.md) | bge-m3 and BM25 combined by RRF, behind a flag, turned on only if it beats the fixed baseline. |
 | **UI-1** Next | A High priority email with a task but no date goes to "Later" and is not counted in the Inbox badge. | `laneOf` ([notice.ts L179](../frontend/src/lib/notice.ts#L179)) | It appears in This week with "No date given". |
 | **UI-2** Later | Done marks are saved only in the browser. The Digest still lists finished tasks. | [App.tsx L21-L28](../frontend/src/App.tsx#L21-L28) | Done is saved in the database and the Digest respects it. |
@@ -269,7 +274,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 
 - **Why:** without this we cannot show that any change helped.
 - **What:** questions with the expected emails, at least 60 that have an answer and 20 that do not, as promised in the proposal. Each native speaker writes their own language: HengB Chinese, Fusika Vietnamese and English, Por Thai. No machine translation.
-- **Started, not merged:** the branch `eval/eval-1-golden-set` (HengB and Por) has `eval/run_retrieval.py`, `eval/check_dates.py` and 48 questions: 16 base questions (11 answerable, 5 unanswerable), each in English, Chinese and Thai. Only the Thai lines are checked by a native speaker so far. Still needed: Vietnamese questions, a check of the English and Chinese ones, more questions to reach the target, merging the branch, and the two baseline runs. Its `eval/README.md` explains how to run it.
+- **Started, not merged:** the branch `eval/eval-1-golden-set` (HengB and Por) has `eval/run_retrieval.py`, `eval/check_dates.py` and 48 questions: 16 base questions (11 answerable, 5 unanswerable), each in English, Chinese and Thai. Only the Thai lines are checked by a native speaker so far. On 13 December, 16 Vietnamese lines were added as drafts (`verified: false`) for Fusika to check. Still needed: that check, a check of the English and Chinese ones, more questions to reach the target, merging the branch, and the two baseline runs. Its `eval/README.md` explains how to run it.
 - **Watch out:** the email `id` is different on every computer. Use `message_uid`, and make sure everyone tests on the same set of notices.
 - **Done when:** `eval/run_retrieval.py` prints hit@5, MRR@10 and no-match results for each language, and we have saved numbers for two versions: `v0-baseline` (the first commit) and `e924877` (after Por's search fixes). The second one is the starting point for RET-1 to RET-3. Details are in section 6.
 
@@ -306,7 +311,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
   1. Thai matches **only** through the hand-written groups. Other words find nothing. Examples: `ต่ออายุบัตรถิ่นที่อยู่` (renew the residence permit) and `ปิดปรับปรุงระบบ` (system maintenance).
   2. Short Thai words match inside longer ones, as in the tuition example in [RET-3](#ret-3).
   3. Thai dates such as `15 ธันวาคม 2569` are not recognized.
-- **Where:** `_tokenize` skips Thai on purpose ([L249-L250](../backend/services/retrieval.py#L249-L250)), `CONCEPT_GROUPS` ([L40-L99](../backend/services/retrieval.py#L40-L99)), `extract_date_signals` ([L283](../backend/services/retrieval.py#L283)).
+- **Where:** `_tokenize` skips Thai on purpose ([L295-L296](../backend/services/retrieval.py#L295-L296)), `CONCEPT_GROUPS` ([L78-L137](../backend/services/retrieval.py#L78-L137)), `extract_date_signals` ([L491](../backend/services/retrieval.py#L491)).
 - **Fix:** read Thai month names, and subtract 543 from Buddhist years (2569 is 2026). Then split Thai into words with PyThaiNLP (`newmm`), or keep adding words to the groups if there is no time. Measure before choosing.
 - **Work with Fusika:** RET-1 and RET-4 change the same function. Fusika merges RET-1 first.
 - **Done when:** the Thai residence permit and tuition questions behave correctly, the Thai date has a test, and Por has checked that our Thai test questions sound natural.
@@ -314,8 +319,8 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 <a id="ask-1"></a>
 #### ASK-1 and ASK-2 · Two small prompt fixes · Now
 
-- **ASK-1, today's date:** Ask AI now tells the model what day it is (#7). The **Digest prompt still does not**, although it writes "must do" and a weekly plan. Add the same line in `_build_prompt` ([digest.py L220-L265](../backend/routers/digest.py#L220-L265)).
-- **ASK-2, name the office:** slide 7 says that a no-match reply names the office to contact. Today it only suggests trying other keywords ([chat.py L24-L35](../backend/routers/chat.py#L24-L35)). Add a small table from topic to office, using only offices checked on the CGU website. If the topic is unclear, name no office. Never let the model invent a contact.
+- **ASK-1, today's date:** Ask AI now tells the model what day it is (#7). The **Digest prompt still does not**, although it writes "must do" and a weekly plan. Add the same line in `_build_prompt` ([digest.py L222-L267](../backend/routers/digest.py#L222-L267)).
+- **ASK-2, name the office:** slide 7 says that a no-match reply names the office to contact. Today it only suggests trying other keywords ([chat.py L25-L36](../backend/routers/chat.py#L25-L36)). Add a small table from topic to office, using only offices checked on the CGU website. If the topic is unclear, name no office. Never let the model invent a contact.
 - **Done when:** a test checks that the date is in the Digest prompt, and a dormitory question with no match names the dormitory office in the student's language.
 
 <a id="safe-1"></a>
@@ -331,9 +336,9 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 | ID | Problem | Where | Done when |
 | --- | --- | --- | --- |
 | **FETCH-1** Next, do this one first | No `.eml` upload. Fetch needs classic Outlook on Windows or Apple Mail on a Mac, so other students cannot add email, and we cannot demo a new email without a mail account. | New endpoint. `MimeMailItem` in [apple_mail.py](../apple_mail.py) already turns a raw email into the object our pipeline reads | A student drops one or more `.eml` files and gets cards, with the same duplicate check. |
-| **FETCH-2** Next | "Only emails from CGU addresses" does not check addresses. It looks for "cgu" in the subject or sender name, so our demo phishing email passes. It can also miss real CGU mail: in one real inbox, about three quarters of senders appear as internal Outlook paths (`/O=…`) instead of email addresses, and about 8% of those fail the filter. | `_is_cgu_email` ([fetch.py L31-L40](../backend/routers/fetch.py#L31-L40)); other rules in [digest.py L156-L162](../backend/routers/digest.py#L156-L162), which also search the summary text, and `digestSelection.ts` | `_is_cgu_sender` in [deadline_tracking.py](../backend/services/deadline_tracking.py) already has the right rule for both kinds of sender, so reuse it. Fetch saves the real address (in Outlook: `item.Sender.GetExchangeUser().PrimarySmtpAddress` when `SenderEmailType` is `EX`), and all three places use one rule. Test it on a real Outlook account. |
+| **FETCH-2** Next | "Only emails from CGU addresses" does not check addresses. It looks for "cgu" in the subject or sender name, so our demo phishing email passes. It can also miss real CGU mail: in one real inbox, about three quarters of senders appear as internal Outlook paths (`/O=…`) instead of email addresses, and about 8% of those fail the filter. | `_is_cgu_email` ([fetch.py L31-L40](../backend/routers/fetch.py#L31-L40)); other rules in [digest.py L158-L164](../backend/routers/digest.py#L158-L164), which also search the summary text, and `digestSelection.ts` | `_is_cgu_sender` in [deadline_tracking.py](../backend/services/deadline_tracking.py) already has the right rule for both kinds of sender, so reuse it. Fetch saves the real address (in Outlook: `item.Sender.GetExchangeUser().PrimarySmtpAddress` when `SenderEmailType` is `EX`), and all three places use one rule. Test it on a real Outlook account. |
 | **FETCH-3** Next | Every fetch looks at the newest N emails. If more than N arrive between two fetches, the older ones are missed without a warning, and mail older than the newest 100 cannot be imported. Automatic fetch makes a gap less likely while the app is running, but not after a holiday. | `_fetch_new_mail` ([fetch.py L59](../backend/routers/fetch.py#L59)), `get_latest_inbox_mail_items` in [utils.py](../utils.py), `get_latest_apple_mail_items` in [apple_mail.py](../apple_mail.py) | The user can fetch by date or "since my last fetch", and sees a warning if there may be a gap. |
-| **FETCH-4** Next | In a PDF that has both text and image pages, the image pages are skipped without any message. A test with a text cover and a poster on page 2 made zero vision calls. | `process_attachment` ([email_processor.py L286-L319](../email_processor.py#L286-L319)) | Pages without text go to the vision model, or the card says that a page could not be read. |
+| **FETCH-4** Done on `fix/vietnamese-search` | In a PDF that has both text and image pages, the image pages were skipped without any message. A test with a text cover and a poster on page 2 made zero vision calls. | `read_pdf` and `page_needs_vision` ([email_processor.py L122-L186](../email_processor.py#L122-L186)) | **Done by Fusika:** each page with almost no text, a garbled text layer, or a short title over a large picture goes to the vision model (at most 4 per PDF). The model is told which pages were not read. Tests in `tests/test_pipeline.py`. |
 | **FETCH-5** Next, small | The page says "about 1 CGU AIR call; scanned PDFs about 2". The real cost is in section 3.5. It also says "Outlook is open and signed in" or "Apple Mail signed in to your CGU account" when it has only checked the computer type and the Python package. | [FetchPage.tsx L141 and L169](../frontend/src/pages/FetchPage.tsx#L141), [settings.py L78](../backend/routers/settings.py#L78) | Both texts are true. |
 | **FETCH-6** Next, small | Automatic fetch spends quota without asking, and there is no daily limit. | `auto_fetch_loop` in [fetch.py](../backend/routers/fetch.py), [settings_store.py L109-L110](../backend/services/settings_store.py#L109-L110) | The page shows how many emails were summarized automatically today, and automatic fetch stops at a daily limit. |
 | **UI-3** Next | "Newest first" and a sort menu are done (#17). Still open: there is no "has attachments" filter, CSV export covers only the list on screen, and Ask AI sources do not show the sender. | [InboxPage.tsx L104-L107](../frontend/src/pages/InboxPage.tsx#L104-L107), [AskAIPage.tsx](../frontend/src/pages/AskAIPage.tsx) | Por decides which of these students need and sketches them first. |
@@ -348,7 +353,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 | **OPS-1** Now, 5 minutes | Tag the starting point: `git tag v0-baseline 1ea8048`, then push the tag. The report must separate what this first commit already did from what we added later. | Fusika |
 | **OPS-2** Next | Save tokens and time for every AI call. Without this we cannot report cost per email or per question. | HengB |
 | **OPS-3** Next | When the model forgets a citation, the student sees an error and must retry. Retry once in the backend with a reminder about the format. | Fusika |
-| **OPS-4** Later | Long files are cut: 10 PDF pages, 8,000 characters per file and 14,000 for all attachments. The student is not told. `.doc`, `.xls`, `.pptx` and `.odt` are not read. At least show "only part of this file was read". | Por |
+| **OPS-4** Later, partly done | Long files are cut, and the student is not told. **Done on `fix/vietnamese-search`:** `.doc`, `.odt` and `.pptx` are read; limits are now 15 PDF pages, 12,000 characters per file and 30,000 for all attachments, shared so a long first file no longer hides the last one; the model sees a note when pages were skipped. **Still open:** `.xls`, and a line on the card such as "only part of this file was read". | Por |
 | **OPS-5** Done in #18 | `convertRoc` in [notice.ts](../frontend/src/lib/notice.ts) no longer turns `2026年12月15日` into `21937-12-15`. | HengB |
 | **OPS-6** Later | `.ics` export, for Verified deadlines only. Use the corrected date when a notice was changed. | Por |
 | **OPS-7** Later | An email with an unknown priority is Low in the Inbox but "unknown" in the backend, so the digest preview can differ from what is sent. | Fusika |
@@ -361,16 +366,16 @@ This uses only the demo data. It makes no AI calls and does not touch your datab
 
 | Topic (correct email) | English | Vietnamese | Chinese | Thai |
 | --- | --- | --- | --- | --- |
-| Dormitory deadline (#3) | 2nd of 3 | 1st of 8 | **nothing** | 1st of 4 |
-| Scholarship (#1 or its correction #11) | 1st of 1 | 1st of 4 | 1st of 2 | 1st of 2 |
-| Residence permit (#5) | 1st of 1 | 1st of 5 | 1st of 1 | **nothing** |
-| Thesis deadline (#4) | 1st of 3 | 2nd of 6 | 2nd of 3 | 1st of 4 |
-| Health check (no such email) | 3 wrong emails | 8 wrong emails | correct: no match | correct: no match |
-| Tuition (no such email) | correct: no match | 6 wrong emails | correct: no match | correct: no match* |
+| Dormitory deadline (#3) | 2nd of 3 | 1st of 8 → 1st of 2 | **nothing** | 1st of 4 |
+| Scholarship (#1 or its correction #11) | 1st of 1 | 1st of 4 → 1st of 3 | 1st of 2 | 1st of 2 |
+| Residence permit (#5) | 1st of 1 | 1st of 5 → 1st of 1 | 1st of 1 | **nothing** |
+| Thesis deadline (#4) | 1st of 3 | 2nd of 6 → 2nd of 4 | 2nd of 3 | 1st of 4 |
+| Health check (no such email) | 3 wrong emails | 8 wrong emails → correct: no match | correct: no match | correct: no match |
+| Tuition (no such email) | correct: no match | 6 wrong emails → correct: no match | correct: no match | correct: no match* |
 
 \* Another way to ask the same thing in Thai returns 6 wrong emails. See [RET-3](#ret-3).
 
-The search code has not changed since `e924877`. On `74fcc28` the script below still gives exactly the results in its "on e924877" column.
+The search code has not changed since `e924877`. On `74fcc28` the script below still gives exactly the results in its "on e924877" column. The arrows show `fix/vietnamese-search`: it changes only the Vietnamese column, and in the script the Vietnamese dormitory question gives `[3, 4]` and the wifi question gives `[]`.
 
 **A second small check** used 8 topics in 4 languages (32 questions) on the same 12 emails, with the code from before and after the fixes of 11 December:
 
@@ -427,6 +432,20 @@ print(sorted(extract_date_signals("民國115年12月15日").full_dates), "want [
 | Is each claim supported by its source? | Answers to the golden questions | Share of claims supported by the quote | Citing only the email | HengB |
 | Does it resist injection? | Notices with planted instructions | Attacks that worked | Prompt without the safety rule | Por |
 | Does it help students? | 6 to 10 students | Time and accuracy | Original email with a translation tool | HengB |
+
+**Quick check of summaries, 13 December (not a result).** 65 real CGU emails from one inbox, chosen by attachment type (PDFs with scanned pages, image PDFs, images, `.doc`/`.odt`, Word/Excel, text PDFs, body only). Each summary is in Vietnamese and graded 1 to 5 by `gpt-6.2-sol` against the email and its fully read attachments. No human labels, and the emails cannot be shared, so use it only to choose what to build.
+
+| | Old pipeline, `gpt-5.6-luna` | New pipeline, `gpt-5.6-luna` | New pipeline, `gpt-6.2-sol` |
+| --- | --- | --- | --- |
+| Mean grade | 3.45 | 3.53 | 3.95 |
+| Key facts missed | 189 | 164 | 107 |
+| Claims not in the source | 55 | 58 | 16 |
+| Wrong dates | 12 | 16 | 4 |
+| Same Vietnamese word for an office or term | 17 of 84 | 33 of 84 | 47 of 84 |
+
+`gpt-6.2-sol` scored higher than `gpt-5.6-luna` on 27 emails and lower on none, but one call costs roughly 15 to 20 times more.
+
+Ask AI on the 12 demo emails (22 golden questions in English and Vietnamese, same judge): `gpt-5.6-luna` 21 correct and 16 complete, mean 4.50; `gpt-6.2-sol` 22 correct and 21 complete, mean 4.82; both about 2 to 3 seconds.
 
 **Rules**
 
@@ -506,7 +525,7 @@ Claude Code reads `CLAUDE.md` by itself. With other tools, ask the agent to open
 ```powershell
 python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py
 python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
-$env:CGU_API_KEY="dummy"; python tests/test_dedup.py
+$env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 node frontend/test_notice.mjs; node frontend/test_digest_selection.mjs
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node test_ui.mjs   # with the app running; it fakes the AI and Outlook replies
