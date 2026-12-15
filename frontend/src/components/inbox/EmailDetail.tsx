@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, CalendarClock, History, Mail, Check, File, FileImage, FileSpreadsheet, FileText, Lightbulb, RefreshCw, RotateCcw, Trash2,
-  TriangleAlert, X,
+  SearchAlert, ShieldCheck, TriangleAlert, X,
 } from 'lucide-react';
-import type { Attachment, Email, EmailType, Priority } from '../../types';
+import type { Attachment, DeadlineCheck, Email, EmailType, Priority } from '../../types';
 import { parseField, SHORT_LANGUAGE_LABEL } from '../../lib/summaryFields';
 import {
-  EMAIL_TYPES, LANGUAGE_OPTIONS, PRIORITIES, TYPE_META, cleanSenderEmail, convertRoc, currentDeadline, dueLabel, dueOf, isEmptyValue,
+  EMAIL_TYPES, LANGUAGE_OPTIONS, PRIORITIES, TYPE_META, checkOf, cleanSenderEmail, convertRoc, currentDeadline, dueLabel, dueOf, isEmptyValue,
   linkParts, receivedLabel, requiresAction, shortDate, splitItems,
 } from '../../lib/notice';
 import Seal from './Seal';
@@ -43,6 +43,31 @@ function Lines({ text }: { text: string }) {
   const items = splitItems(text);
   if (items.length <= 1) return <p><Linked text={items[0] ?? text} /></p>;
   return <ul className="fact-list">{items.map((it, i) => <li key={i}><Linked text={it} /></li>)}</ul>;
+}
+
+const SOURCE_LABEL: Record<string, string> = { body: 'the email body', subject: 'the subject' };
+
+/** Says whether the date is written in the original, and shows that sentence to compare. */
+function DateCheck({ check }: { check: DeadlineCheck }) {
+  if (check.status === 'verified') {
+    return (
+      <div className="date-check is-verified">
+        <span className="date-check-label"><ShieldCheck size={15} aria-hidden="true" /> Verified</span>
+        <span className="date-check-text">This date is written in {SOURCE_LABEL[check.source] ?? check.source}:</span>
+        <blockquote className="date-check-quote">{check.quote}</blockquote>
+      </div>
+    );
+  }
+  return (
+    <div className="date-check">
+      <span className="date-check-label"><SearchAlert size={15} aria-hidden="true" /> Check original</span>
+      <span className="date-check-text">
+        {check.status === 'image'
+          ? <>AI read this date from a picture or scan in {check.source}. Compare it with the file.</>
+          : <>This date was not found in the text of the email or its attachments.</>}
+      </span>
+    </div>
+  );
 }
 
 /** The reading pane: one email turned into an action card. */
@@ -97,6 +122,7 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
   const title = email.subjectEN || email.summaryEN || email.subject;
   const sender = cleanSenderEmail(email.senderEmail);
   const due = dueOf(email);
+  const dateCheck = checkOf(email, due);
   const current = currentDeadline(email);
   const deadlineText = current && !isEmptyValue(current) ? convertRoc(current) : '';
   const superseded = email.supersededBy != null;
@@ -210,6 +236,7 @@ export default function EmailDetail({ email, onClose, stacked, focusOnOpen = fal
             {(deadlineLines.length > 1 || (deadlineLines.length === 1 && deadlineLines[0] !== due?.iso)) && (
               <ul className="deadline-all num">{deadlineLines.map((l, i) => <li key={i}>{l}</li>)}</ul>
             )}
+            {dateCheck && <DateCheck check={dateCheck} />}
           </div>
           {due && !(actionDone && needsAction) && <span className="deadline-rel num">{dueLabel(due)}</span>}
           {overdueOpen && (

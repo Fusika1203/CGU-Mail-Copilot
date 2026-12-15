@@ -86,7 +86,7 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
             get_message_uid,
             init_database,
             save_summary_record,
-            summarize_selected_email,
+            summarize_and_check,
         )
         from utils import clean_text, get_attachment_names
 
@@ -179,11 +179,11 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
             progress = int((idx - 1) / len(to_process) * 88)
             emit("processing", f"[{idx}/{len(to_process)}] {subject}", progress)
             try:
-                summary = summarize_selected_email(item)
+                summary, deadline_check = summarize_and_check(item)
                 if not summary or not summary.strip():
                     emit("error", f"Empty summary for '{subject}' (LLM returned no content)")
                     continue
-                save_summary_record(item, uid, summary)
+                save_summary_record(item, uid, summary, deadline_check)
                 emit("success", f"Saved: {subject}", int(idx / len(to_process) * 90))
             except Exception as exc:
                 emit("error", f"Failed on '{subject}': {exc}")
@@ -213,10 +213,10 @@ def _mail_source():
     return "Apple Mail", get_latest_apple_mail_items
 
 
-def resummarize_email(message_uid: str) -> str:
+def resummarize_email(message_uid: str) -> tuple[str, str | None]:
     """Summarize one saved email again from the mail source, with the current prompt and settings.
 
-    Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary.
+    Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary and its deadline check.
     """
     if not cgu_api_key():
         raise HTTPException(status_code=503, detail="No CGU AIR key yet. Add it in Settings > Connection.")
@@ -231,7 +231,7 @@ def resummarize_email(message_uid: str) -> str:
         root = str(PROJECT_DIR)
         if root not in sys.path:
             sys.path.insert(0, root)
-        from db_writer import get_message_uid, summarize_selected_email
+        from db_writer import get_message_uid, summarize_and_check
 
         source, get_mail_items = _mail_source()
         try:
@@ -244,10 +244,10 @@ def resummarize_email(message_uid: str) -> str:
                 status_code=404,
                 detail=f"This email is not in the newest {RESUMMARIZE_SCAN_LIMIT} {source} Inbox messages, so it cannot be read again.",
             )
-        summary = summarize_selected_email(item)
+        summary, deadline_check = summarize_and_check(item)
         if not summary or not summary.strip():
             raise HTTPException(status_code=502, detail="The AI returned an empty summary. The old summary is kept.")
-        return summary
+        return summary, deadline_check
     finally:
         if on_windows:
             pythoncom.CoUninitialize()

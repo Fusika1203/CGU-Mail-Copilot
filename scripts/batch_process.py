@@ -23,7 +23,7 @@ from db_writer import (
     init_database,
     print_database_stats,
     save_summary_record,
-    summarize_selected_email,
+    summarize_and_check,
 )
 
 
@@ -194,12 +194,12 @@ def process_batch(candidates: list, limit: int) -> None:
             continue
 
         try:
-            final_summary = summarize_selected_email(item)
+            final_summary, deadline_check = summarize_and_check(item)
 
             print("\n=== Final email summary ===")
             print(final_summary)
 
-            save_summary_record(item, message_uid, final_summary)
+            save_summary_record(item, message_uid, final_summary, deadline_check)
 
             print("\nSaved to SQLite.")
             success_count += 1

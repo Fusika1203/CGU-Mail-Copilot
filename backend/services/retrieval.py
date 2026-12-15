@@ -1075,10 +1075,25 @@ def retrieve_emails(
     return candidates[:top_k]
 
 
+# Words an English question can use without naming a topic: "When is the deadline?" needs the
+# previous question, "When is the thesis deadline?" does not.
+GENERIC_QUESTION_WORDS = frozenset("""
+who why how where which did one ones first last
+deadline deadlines due date dates time document documents paper papers need needed required require
+requirement requirements apply application submit submission register registration form forms link links
+contact office email emails sender attachment attachments file files detail details info information more
+else place location room cost fee step steps next much long late start end open close eligible explain
+should could would must can will have get send sent bring happen happens mean say
+""".split())
+ENGLISH_QUESTION_RE = re.compile(
+    r"\b(?:what|when|where|which|who|why|how|is|are|do|does|did|can|could|should|will)\b", re.IGNORECASE
+)
+
+
 def is_follow_up(question: str) -> bool:
     features = build_query_features(question)
     follow_up_markers = {
-        "it", "that", "those", "there", "them", "its",
+        "it", "that", "those", "there", "them", "its", "what about", "how about",
         "これ", "それ", "いつ", "何時",
     }
     # Vietnamese words that point back to the last answer. They are matched with
@@ -1086,10 +1101,20 @@ def is_follow_up(question: str) -> bool:
     # "thi" (exam). Question words such as "bao giờ" or "lúc" start new questions too.
     vietnamese_markers = ("đó", "nó", "vậy", "thì sao", "thế còn")
     normalized = features.normalized
-    has_marker = any(_phrase_in_text(marker, normalized, features.folded) for marker in follow_up_markers)
+    # "Is there a talk about AI?" starts a new question; "there" points back only elsewhere.
+    pointing, pointing_folded = (
+        re.sub(r"\b(is|are|was|were|will) there\b", r"\1", text) for text in (normalized, features.folded)
+    )
+    has_marker = any(_phrase_in_text(marker, pointing, pointing_folded) for marker in follow_up_markers)
     has_marker = has_marker or any(
         re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", normalized) for marker in vietnamese_markers
     )
+    if has_marker:
+        return True
+    if not features.vietnamese and not CJK_RE.search(question) and ENGLISH_QUESTION_RE.search(question):
+        # A date ("this week", "15 December") is a topic of its own.
+        has_date = bool(features.dates.full_dates or features.dates.month_days)
+        return not has_date and features.original_terms <= GENERIC_QUESTION_WORDS
     # A Vietnamese word is usually two syllables, so two syllables ("Hạn chót?",
     # "Cần giấy tờ gì?") is about as short as three English words.
-    return has_marker or features.content_words <= (2 if features.vietnamese else 3)
+    return features.content_words <= (2 if features.vietnamese else 3)

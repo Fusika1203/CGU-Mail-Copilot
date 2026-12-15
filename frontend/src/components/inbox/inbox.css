@@ -130,6 +130,10 @@
 .deadline-note-btn { margin-top: 8px; }
 .row-changed { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--warn-text); background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 999px; padding: 0 7px; }
 .deadline-all { list-style: none; display: grid; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--ink-2); }
+.date-check { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 8px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.date-check-label { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--warn-text); }
+.date-check.is-verified .date-check-label { color: var(--ok-text); }
+.date-check-quote { flex-basis: 100%; margin: 4px 0 0; padding: 6px 10px; border-radius: var(--r-control); background: var(--surface-3); color: var(--ink); overflow-wrap: anywhere; }
 .deadline.is-soon > svg { color: var(--medium-ink); }
 .deadline.is-soon .deadline-rel { background: var(--medium-soft); color: var(--medium-ink); }
 .deadline.is-overdue { border-color: var(--danger-line); background: var(--high-soft); }

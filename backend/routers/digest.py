@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.deps import DB_PATH, db_connection, db_rows_to_summaries, get_llm_client
 from backend.schemas import DigestRequest, DigestResponse
+from backend.services.citations import cited_ids, complete_with_citations
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
 from backend.services.llm_calls import create_chat_completion
 from backend.services.prompts import build_extra_block, profile_block
@@ -273,7 +274,7 @@ Saved email summaries:
 def _validate_digest_citations(digest: str, selected_ids: set[int]) -> None:
     """Mirror chat.py's citation guarantee: reject an ungrounded digest instead
     of showing the user a summary that may not trace back to a real email."""
-    citation_ids = {int(v) for v in re.findall(r"\[Email\s+#(\d+)\]", digest, re.IGNORECASE)}
+    citation_ids = cited_ids(digest)
     if not citation_ids:
         raise HTTPException(
             status_code=502,
@@ -327,14 +328,18 @@ def generate_digest(req: DigestRequest):
             detail="Could not connect to the CGU AIR service. Check your network/VPN and try again.",
         )
 
-    try:
+    def call(messages: list[dict]) -> str:
         resp = create_chat_completion(
             client,
             max_wait=30,
             model=model_for("digest"),
-            messages=[{"role": "user", "content": prompt}],
+            messages=messages,
             max_completion_tokens=DIGEST_MAX_TOKENS,
         )
+        return (resp.choices[0].message.content or "") if resp.choices and resp.choices[0].message else ""
+
+    try:
+        content = complete_with_citations(call, prompt, set(ids))
     except Exception as exc:
         logger.exception("CGU AIR digest call failed")
         name = type(exc).__name__.lower()
@@ -347,10 +352,6 @@ def generate_digest(req: DigestRequest):
             status_code=502,
             detail="The CGU AIR service returned an error while building the digest. Please try again in a moment.",
         )
-
-    content = ""
-    if resp.choices and resp.choices[0].message and resp.choices[0].message.content:
-        content = resp.choices[0].message.content
 
     if not content.strip():
         return DigestResponse(

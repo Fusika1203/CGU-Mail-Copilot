@@ -282,6 +282,20 @@ def test_vietnamese_follow_up_needs_a_word_that_points_back():
         assert not is_follow_up(question), question
 
 
+def test_english_follow_up_names_no_topic_of_its_own():
+    # RET-5: a short question with its own topic is a new question, not a follow-up.
+    for question in [
+        "When is the thesis deadline?", "When is the dormitory deadline?", "Is there a talk about AI?",
+        "What is due on 15 December?", "What do I need to do this week?", "Are there any scholarships?",
+    ]:
+        assert not is_follow_up(question), question
+    for question in [
+        "When is the deadline?", "What documents do I need?", "How do I apply?", "When?", "Who should I contact?",
+        "What about the scholarship?", "Where do I submit it?", "Can I go there by bus?", "And next week?", "Deadline?",
+    ]:
+        assert is_follow_up(question), question
+
+
 def test_date_extraction_en_vi_zh_roc_iso():
     samples = {
         "2026-07-19": "2026-07-19",
@@ -486,6 +500,12 @@ class _FakeCompletions:
             return _FakeResponse(None, malformed=True)
         if self.mode == "empty":
             return _FakeResponse("")
+        if self.mode == "fixed-on-retry" and len(self.calls) == 1:
+            return _FakeResponse("The operation is on July 19.")
+        if self.mode == "timeout-on-retry":
+            if len(self.calls) > 1:
+                raise APITimeoutError("secret timeout details")
+            return _FakeResponse("The operation is on July 19.")
         if self.mode == "uncited":
             return _FakeResponse("The operation is on July 19.")
         if self.mode == "bad-citation":
@@ -611,6 +631,37 @@ def test_endpoint_empty_malformed_and_invalid_citations_are_502():
             raise AssertionError(f"expected HTTPException for {mode}")
         except HTTPException as exc:
             assert exc.status_code == 502, mode
+
+
+def test_endpoint_asks_once_more_when_the_citation_is_missing():
+    # OPS-3: one reminder, then the same strict check.
+    response, client = _run_endpoint("fixed-on-retry", _request())
+    assert "[Email #158]" in response.answer
+    assert len(client.completions.calls) == 2
+    messages = client.completions.calls[1]["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+    assert messages[0] == client.completions.calls[0]["messages"][0]
+    assert "#158" in messages[2]["content"]
+    # A good first answer costs one call only.
+    _, client = _run_endpoint("ok", _request())
+    assert len(client.completions.calls) == 1
+    try:
+        _run_endpoint("timeout-on-retry", _request())
+        raise AssertionError("expected HTTPException")
+    except HTTPException as exc:
+        assert exc.status_code == 504 and "secret" not in str(exc.detail)
+
+
+def test_citation_retry_happens_only_once():
+    from backend.services.citations import complete_with_citations
+    for mode in ["uncited", "bad-citation"]:
+        completions = _FakeCompletions(mode)
+        complete_with_citations(lambda messages: completions.create(messages=messages).choices[0].message.content, "prompt", {158})
+        assert len(completions.calls) == 2, mode
+    # An empty reply is another problem (token budget): no second call.
+    completions = _FakeCompletions("empty")
+    assert complete_with_citations(lambda messages: completions.create(messages=messages).choices[0].message.content, "prompt", {158}) == ""
+    assert len(completions.calls) == 1
 
 
 def _main() -> int:

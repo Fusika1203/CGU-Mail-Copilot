@@ -21,7 +21,7 @@ The CGU AIR key is entered in Settings > Connection, which writes it to `.env` (
 ## Tests (no CGU AIR calls, no quota)
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_notice.mjs   # dueOf() unit check, no app needed
@@ -36,22 +36,24 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | Path | Role |
 | --- | --- |
 | `email_processor.py` | Pipeline: email body (HTML tables kept as rows), attachments (PDF page by page: text with PyMuPDF, scanned or poster pages rendered to PNG for vision; DOC, DOCX, ODT, PPTX, XLSX, TXT, images), final summary call |
-| `db_writer.py` | SQLite persistence, `init_database()` migrations, forward/duplicate detection, `summarize_selected_email()` |
+| `db_writer.py` | SQLite persistence, `init_database()` migrations, forward/duplicate detection, `summarize_and_check()` (summary plus deadline check) |
 | `utils.py` | Outlook COM helpers and text cleaning |
 | `apple_mail.py` | macOS fetch: Apple Mail via JXA, raw emails wrapped as Outlook-shaped `MimeMailItem` so the pipeline runs unchanged |
 | `backend/deps.py` | `DB_PATH`, `get_llm_client()`, `db_connection(path)`, summary field parser |
 | `backend/services/prompts.py` | Prompt templates: editable sample prompt, locked safety rule and output format, variable filling |
 | `backend/services/settings_store.py` | User settings model, load/save of `data/settings.json` |
 | `backend/services/deadline_tracking.py` | Cross-email deadline changes: links a correction to the notice it updates; notes for Ask AI and Digest context. See Deadline tracking below |
+| `backend/services/deadline_check.py` | Looks for the card's deadline in the original text when an email is fetched or summarized again; no AI. See Verified dates below |
 | `backend/services/language_check.py` | Finds Chinese left in the reading-language fields of a summary and asks once to rewrite those fields |
 | `backend/services/model_routing.py` | Which CGU AIR model does each job (summary, vision, Ask AI, Digest): presets, the custom choice, notes on each model |
 | `backend/services/llm_calls.py` | `create_chat_completion()`: every CGU AIR call waits out its rate limits (2 requests at a time, 30 a minute) |
+| `backend/services/citations.py` | `complete_with_citations()`: asks the model once more when its reply has missing or invalid citations |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, relevance threshold |
 | `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE, plus the auto-fetch loop started in `main.py`'s lifespan; one fetch at a time via `_FETCH_LOCK`), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
 | `frontend/src/lib/` | `settings.ts` (types), `summaryFields.ts` (parser mirror), `digestSelection.ts` (mirror of backend selection), `useDefaultState.ts` |
 | `scripts/` | Seed demo DB, CGU AIR / Outlook checks, one-email and one-attachment runs, retrieval and embedding probes |
-| `sample_data/demo_emails.json` | 12 fictional notices (demo.cgu.edu.tw, example.com); the only email data in the repo |
+| `sample_data/demo_emails.json` | 12 fictional notices (demo.cgu.edu.tw, example.com); the only email data in the repo. `original` holds made-up email text for five of them, used only for the date check |
 | `docs/MULTILINGUAL_RAG_PLAN.md` | Team roadmap for the multilingual retrieval work |
 
 ## Summary format
@@ -105,9 +107,18 @@ Suggested next step (English):
 - A wrong link hides a real deadline, so a link needs all of: the later email says a date moved; it comes from the same sender or a CGU address (Outlook shows campus senders as `/O=EXCHANGELABS/...`); same conversation or near-identical subject; it arrives at most `CORRECTION_GRACE_DAYS` after the old deadline; it names a new date. Words that are often the topic itself (調整, 更新, "update") count only as a label such as `【更新】`. Before loosening a rule, count the links on a large real inbox: an earlier version linked 66 of 694 emails and nearly all were wrong.
 - A later email with the same dates (a reminder) is not a change. The frontend's `currentDeadline()` (lib/notice.ts) makes due badges and lanes use the newer date.
 
+## Verified dates
+
+- The original text is not saved. While it is still in memory, `check_summary()` looks for each date of `Deadline or important date` in it and stores the result in `processed_emails.deadline_check` (JSON: `date`, `status`, `source`, `quote` of at most about 160 characters). No AI call, no change to the summary format. A failure of the check never loses the summary.
+- `verified`: the date is in the subject, the body or an attachment's text. `image`: only the vision model's reading of a picture gives it, which proves nothing, so the card says "Check original". `not_found`: also "Check original", for example a date the model worked out from "one day before the event".
+- Verified means "this date is written in the email", not "this is the right deadline"; that is why the card shows the sentence. Keep the wording that way.
+- NULL means never checked: emails saved before this column, and demo emails without `original`. The card then shows no badge. `checkOf()` (lib/notice.ts) also hides it when a newer email changed the date.
+- Whatever replaces a summary must replace the check in the same UPDATE, or an old badge sits next to a new date.
+- Slash dates are month first here (12/10 is 10 December), unlike in the search. The received time is not evidence. A date without a year counts only from 31 days before to 330 days after the email arrived.
+
 ## Citation contract (Ask AI and Digest)
 
-The model must cite every specific claim as `[Email #<id>]`. The backend rejects (HTTP 502) an answer with no citation or with an ID outside the emails it sent (`_validate_answer_citations`, `_validate_digest_citations`). The frontend turns citations into buttons that highlight the source row. Ask AI's no-match path returns a localized message without calling the LLM.
+The model must cite every specific claim as `[Email #<id>]`. The backend rejects (HTTP 502) an answer with no citation or with an ID outside the emails it sent (`_validate_answer_citations`, `_validate_digest_citations`). Before that, `complete_with_citations()` sends one reminder with the valid IDs (one extra call, only when the first reply fails). The frontend turns citations into buttons that highlight the source row. Ask AI's no-match path returns a localized message without calling the LLM.
 
 ## Conventions and pitfalls
 

@@ -7,7 +7,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 
-from backend.deps import DB_PATH, db_connection, db_rows_to_summaries
+from backend.deps import DB_PATH, db_connection, db_rows_to_summaries, ensure_deadline_check_column
 from backend.schemas import EmailPatchRequest
 from backend.routers.fetch import resummarize_email
 from backend.services.deadline_tracking import annotate_deadline_updates
@@ -125,12 +125,14 @@ def resummarize(email_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Email not found")
 
-    summary = resummarize_email(row[0])
+    summary, deadline_check = resummarize_email(row[0])
 
     with db_connection(DB_PATH) as conn:
+        # The check belongs to the summary: an old badge must not sit next to a new date.
+        ensure_deadline_check_column(conn)
         conn.execute(
-            "UPDATE processed_emails SET summary = ?, processed_at = ? WHERE id = ?",
-            (summary, datetime.now().isoformat(timespec="seconds"), email_id),
+            "UPDATE processed_emails SET summary = ?, deadline_check = ?, processed_at = ? WHERE id = ?",
+            (summary, deadline_check, datetime.now().isoformat(timespec="seconds"), email_id),
         )
         conn.commit()
     return next(e for e in _load_annotated() if e["id"] == email_id)

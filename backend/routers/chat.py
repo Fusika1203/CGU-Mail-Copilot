@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import re
 import sqlite3
 import time
 from datetime import date
@@ -12,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 
 from backend.deps import DB_PATH, db_connection, db_rows_to_summaries, extract_field, get_llm_client
 from backend.schemas import ChatRequest, ChatResponse, RetrievalMatch
+from backend.services.citations import cited_ids, complete_with_citations
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
 from backend.services.llm_calls import create_chat_completion
 from backend.services.prompts import build_extra_block, profile_block
@@ -136,7 +136,7 @@ def _is_timeout_error(exc: Exception) -> bool:
 
 
 def _validate_answer_citations(answer: str, selected_ids: set[int]) -> None:
-    citation_ids = {int(value) for value in re.findall(r"\[Email\s+#(\d+)\]", answer, re.IGNORECASE)}
+    citation_ids = cited_ids(answer)
     if not citation_ids:
         raise HTTPException(
             status_code=502,
@@ -249,15 +249,19 @@ Answer requirements:
     try:
         llm_started = time.perf_counter()
         client = get_llm_client()
-        response = create_chat_completion(
-            client,
-            max_wait=30,
-            model=model_for("ask_ai", settings),
-            messages=[{"role": "user", "content": prompt}],
-            max_completion_tokens=5000,
-        )
-        choices = getattr(response, "choices", None)
-        answer = choices[0].message.content if choices and getattr(choices[0], "message", None) else ""
+
+        def call(messages: list[dict]) -> str:
+            response = create_chat_completion(
+                client,
+                max_wait=30,
+                model=model_for("ask_ai", settings),
+                messages=messages,
+                max_completion_tokens=5000,
+            )
+            choices = getattr(response, "choices", None)
+            return (choices[0].message.content or "") if choices and getattr(choices[0], "message", None) else ""
+
+        answer = complete_with_citations(call, prompt, {int(candidate.email["id"]) for candidate in candidates})
         logger.info(
             "chat_llm query_hash=%s selected_count=%d latency_ms=%.1f",
             query_hash,
