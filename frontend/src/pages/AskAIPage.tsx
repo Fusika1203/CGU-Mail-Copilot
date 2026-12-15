@@ -62,6 +62,13 @@ function clearAskAISession() {
   try { sessionStorage.removeItem(ASK_AI_SESSION_KEY); } catch { /* ignore */ }
 }
 
+/** Where a source was found. "meaning": the backend's search by meaning, with no shared words to show. */
+function foundIn(fields: string[]) {
+  return fields.includes('meaning')
+    ? 'Similar in meaning, in other words'
+    : `Found in ${fields.slice(0, 3).map(f => FIELD_LABELS[f] || f).join(', ')}`;
+}
+
 function relevanceLabel(position: number) {
   if (position === 0) return 'Best match';
   if (position < 3) return 'Strong match';
@@ -347,7 +354,7 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
                         </p>
                       ) : null}
                       {ev?.matched_fields?.length ? (
-                        <p className="source-fields">Found in {ev.matched_fields.slice(0, 3).map(f => FIELD_LABELS[f] || f).join(', ')}</p>
+                        <p className="source-fields">{foundIn(ev.matched_fields)}</p>
                       ) : null}
                       <div className="source-foot">
                         <span className="num source-due">{due ? `Due ${due.iso} (${dueLabel(due)})` : 'No date given'}</span>
@@ -387,7 +394,8 @@ export default function AskAIPage({ emails, onOpenEmail, defaultLanguage, defaul
               <h2 id="source-sheet-title" className="source-sheet-title"><NoBreakDates text={e.subjectEN || e.subject} /></h2>
               {e.subjectEN && e.subjectEN !== e.subject && <p className="source-orig" lang="zh-Hant">{e.subject}</p>}
               <p className="source-due num">{due ? `Due ${due.iso} (${dueLabel(due)})` : 'No date given'}</p>
-              {ev?.matched_terms?.length ? <p className="source-terms">{ev.matched_terms.slice(0, 5).map(t => <mark key={t}>{t}</mark>)}</p> : null}
+              {ev?.matched_terms?.length ? <p className="source-terms">{ev.matched_terms.slice(0, 5).map(t => <mark key={t}>{t}</mark>)}</p>
+                : ev?.matched_fields?.length ? <p className="source-fields">{foundIn(ev.matched_fields)}</p> : null}
               <div className="source-sheet-actions">
                 <button type="button" className="btn" onClick={closeSheet}><ArrowLeft size={16} aria-hidden="true" /> Back to answer</button>
                 <button type="button" className="btn btn-primary" onClick={() => { setSheetId(null); onOpenEmail(e.id); }}>Open email</button>

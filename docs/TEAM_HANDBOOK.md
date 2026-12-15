@@ -22,7 +22,7 @@ This handbook explains what we promised, what the app does today, what needs wor
 - The app runs from end to end: Inbox, Ask AI, Digest, Fetch and Settings all exist.
 - On 11 and 12 December we merged deadline-change tracking (with stricter rules), Mac support, automatic fetch, "summarize again", much better Thai search, a newest-first Inbox and "Write my prompt". [Section 2.1](#21-finished) has the list.
 - The feature that makes us different, **Verified / Check original** with the source sentence, is done for the deadline field on `feat/verified-deadline`, not merged yet ([CARD-1 and CARD-2](#card-1)).
-- Search works in English, Vietnamese, Chinese and most Thai questions, and questions that no email answers now get "no match" or "your emails do not answer this" ([RET-1](#ret-1), [RET-3](#ret-3); not merged yet). Thai still finds only words in our hand-written groups ([RET-4](#ret-4)).
+- Search works in English, Vietnamese, Chinese and most Thai questions, and questions that no email answers now get "no match" or "your emails do not answer this" ([RET-1](#ret-1), [RET-3](#ret-3); not merged yet). On `feat/semantic-search`, Ask AI also searches by meaning, in all four languages ([RET-6](#fusika-next)).
 - We have no evaluation results yet. The golden questions and the scoring script have started on the branch `eval/eval-1-golden-set`, which is not merged. Technical strength is 60% of the grade, so this is as important as any feature.
 
 **Dates:** feature freeze 14 December · **poster file due 16 December, 2 PM** · final presentation 21 December · final report 25 December.
@@ -49,7 +49,7 @@ Sources: the submitted proposal and the proposal deck. **Working** means the cod
 | Reads PDF, Word, Excel and poster attachments | The key detail is often in the file | Working. On `fix/vietnamese-search`, scanned and poster pages inside a PDF, `.doc`, `.odt` and `.pptx` are read too. Still open: `.xls`, and telling the student when part of a file was skipped | [FETCH-4](#por-next), [OPS-4](#shared-tasks) |
 | **Verified / Check original**, with the source sentence (slides 5, 6, 11) | Trust a date without reading Chinese | Done for the deadline on `feat/verified-deadline`. Emails saved earlier have no badge until they are summarized again | [CARD-1, CARD-2](#card-1) |
 | All / This week / Missed / Later / Done | See what is due now | Working. All lists the newest email first, and each view can sort by "Due soonest". Urgent emails without a date still go to Later | [UI-1](#fusika-next) |
-| Ask AI in any language, with citations | Ask without knowing the Chinese office name | Mostly working. It understands "this week" and remembers 10 turns. Chinese is fixed on `feat/first-run-profile`. Gaps in Thai | [RET-1](#ret-1) to [RET-4](#ret-4) |
+| Ask AI in any language, with citations | Ask without knowing the Chinese office name | Mostly working. It understands "this week" and remembers 10 turns. Chinese is fixed on `feat/first-run-profile`; questions in other words than the email, and Thai, on `feat/semantic-search` | [RET-1](#ret-1) to [RET-4](#ret-4) |
 | "No match" instead of a guess, and which office to ask (slide 7) | No confident wrong answers | Partly. The app now says so when no email answers ([RET-3](#ret-3)). The reply names no office | [RET-3](#ret-3), [ASK-2](#ask-1) |
 | Digest with citations | One plan for the week | Working | |
 | Fetch from Outlook or Apple Mail, skip duplicates | One click, no wasted quota | Working on Windows with classic Outlook, and on a Mac with Apple Mail. Can also run automatically (off by default). The full log opens with "Show details" | [FETCH-2, FETCH-3](#por-next) |
@@ -266,9 +266,26 @@ This is the main promise of our proposal. Start with the **deadline** field only
 | **PERS-1** Next | The card does not say whether the notice applies to the student, although the prompt already decides this in Step 1. | [prompts.py L41-L45](../backend/services/prompts.py#L41-L45) and the output format | The card shows Yes, No or Not sure with a short reason. Change the output format once, together with CARD-2. |
 | **PERS-2** Next | New users are not asked for a profile. Everyone starts as a master's student interested in AI. "Write my prompt" helps only once the student opens Settings. | [settings_store.py L52-L62](../backend/services/settings_store.py#L52-L62). `GET /api/settings` already returns `settings_file_exists` | On the first run, the app asks for the profile and reading language (storyboard frame 1). **Done on `feat/first-run-profile`:** a dialog appears while no settings are saved. A degree must be chosen, interests start empty, and "Not now" skips it. Without a key, Settings > Connection opens next. |
 | **RET-5** Next | Any question with 3 search words or fewer is treated as a follow-up. After a scholarship question, "When is the thesis deadline?" also searches for scholarships. With 10 turns of memory, this happens more often. | `is_follow_up` ([L969-L986](../backend/services/retrieval.py#L969-L986)) | Only clear markers ("it", "còn… thì sao", "那…呢") join the previous question. **Vietnamese done on `fix/vietnamese-search`:** markers keep their accents (`đó` matched the English "do"), "bao giờ", "lúc" and "thì" no longer count, and a Vietnamese question must be 2 syllables or shorter. On a 733-email inbox, 0 of 12 new Vietnamese questions are treated as follow-ups (2 before). **English done on `fix/ui-1-ops-3-ret-5`:** a question joins the previous one only if it points back ("it", "what about") or names no topic of its own ("When is the deadline?"). **Chinese and Thai done on `feat/first-run-profile`:** a question that names a topic is a new question. Chinese 0 of 16 golden questions (was 16); Thai 5 of 16, because their topics are not in our word groups ([RET-4](#ret-4)). |
-| **RET-6** Next | No semantic search, so a Vietnamese question cannot find a Chinese sentence that uses other words. | WP4 in [MULTILINGUAL_RAG_PLAN.md](MULTILINGUAL_RAG_PLAN.md) | bge-m3 and BM25 combined by RRF, behind a flag, turned on only if it beats the fixed baseline. |
+| **RET-6** Next | No semantic search, so a Vietnamese question cannot find a Chinese sentence that uses other words. | WP4 in [MULTILINGUAL_RAG_PLAN.md](MULTILINGUAL_RAG_PLAN.md) | bge-m3 and BM25 combined by RRF, behind a flag, turned on only if it beats the fixed baseline. **Done on `feat/semantic-search`,** with the results below the table. |
 | **UI-1** Next | A High priority email with a task but no date goes to "Later" and is not counted in the Inbox badge. | `laneOf` ([notice.ts L179](../frontend/src/lib/notice.ts#L179)) | It appears in This week with "No date given". **Done on `fix/ui-1-ops-3-ret-5`,** for 14 days after the email arrives, then it moves to Later: without a date it can never become overdue, so old ones would stay forever. The badge says "No date". |
 | **UI-2** Later | Done marks are saved only in the browser. The Digest still lists finished tasks. | [App.tsx L21-L28](../frontend/src/App.tsx#L21-L28) | Done is saved in the database and the Digest respects it. |
+
+**RET-6, search by meaning: what changed and what we measured (15 December)**
+
+- **What:** each email card gets one bge-m3 vector. Ask AI ranks by similarity, with a small bonus for the best keyword match. If CGU AIR does not answer, it uses keywords alone. Code: `backend/services/semantic.py`.
+- **Different from the plan:** no RRF, because it ranked worse than similarity alone. No query rewriting and no reranking: rewriting found 17 of the 34 emails that keywords missed, vectors found 34, and rewriting costs one more AI call per question. No chunks, because a card is short.
+
+| Right email in the top 5 | Keywords | Keywords and meaning |
+| --- | ---: | ---: |
+| Demo inbox (12 emails), golden and draft questions | 96 of 100 | 100 of 100 |
+| Demo inbox, questions that avoid the words of the email | 13 of 44 | 44 of 44 |
+| Real inbox (736 emails), plain questions | 259 of 320 | 320 of 320 |
+| Real inbox, questions in other words | 115 of 320 | 302 of 320 |
+
+- **With the real model (`gpt-5.6-luna`, demo inbox, one run):** all 144 questions with an answer got one that cites the right email, and all 84 without an answer got "no match" or "no answer". 36 of those 84 now need an AI call to find that out (8 before).
+- **Real inbox, 48 questions on topics we expected to be missing:** 40 got "no match" or "no answer". Of the other 8, four found a notice that does answer (gown rental), and four said that the emails do not give the price or the hour.
+- **Limits, say them in the report:** AI wrote the draft, paraphrased and real-inbox questions, the last ones from the email summaries themselves. The limits in the code were chosen while looking at the same questions, so the numbers are a little optimistic. Native speakers have not checked the Chinese and Thai ones. "Right email" is stricter than needed when two notices say the same thing.
+- **Repeat it:** `python -X utf8 eval/compare_semantic.py` (demo inbox only; the real-inbox questions are not in the repository because they describe private emails).
 
 ### 4.2 HengB
 
@@ -329,6 +346,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 <a id="ret-4"></a>
 #### RET-4 · The last gaps in Thai search · Next
 
+- **Mostly solved by [RET-6](#fusika-next) on `feat/semantic-search`:** in the demo inbox, Thai questions find the right email 36 of 36 times (26 with keywords alone). The gaps below remain when CGU AIR cannot be reached.
 - **Done in #10:** Thai vowels and tone marks are kept, and the topic groups have Thai words. In a small check, Thai questions found the right email 7 times out of 8, up from 1 out of 8.
 - **Still open:**
   1. Thai matches **only** through the hand-written groups. Other words find nothing. Examples: `ต่ออายุบัตรถิ่นที่อยู่` (renew the residence permit) and `ปิดปรับปรุงระบบ` (system maintenance).
@@ -547,7 +565,7 @@ Claude Code reads `CLAUDE.md` by itself. With other tools, ask the agent to open
 ### 8.3 Checks before a pull request
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_semantic.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py
 python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 node frontend/test_notice.mjs; node frontend/test_digest_selection.mjs

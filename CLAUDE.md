@@ -21,7 +21,7 @@ The CGU AIR key is entered in Settings > Connection, which writes it to `.env` (
 ## Tests (no CGU AIR calls, no quota)
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_semantic.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py; python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py   # email_processor needs a key at import
 cd frontend; npx tsc -b; npx eslint src; npm run build
 node frontend/test_notice.mjs   # dueOf() unit check, no app needed
@@ -46,9 +46,10 @@ Tests are plain `test_*` functions with a small runner, so they run without pyte
 | `backend/services/deadline_check.py` | Looks for the card's deadline in the original text when an email is fetched or summarized again; no AI. See Verified dates below |
 | `backend/services/language_check.py` | Finds Chinese left in the reading-language fields of a summary and asks once to rewrite those fields |
 | `backend/services/model_routing.py` | Which CGU AIR model does each job (summary, vision, Ask AI, Digest): presets, the custom choice, notes on each model |
-| `backend/services/llm_calls.py` | `create_chat_completion()`: every CGU AIR call waits out its rate limits (2 requests at a time, 30 a minute) |
+| `backend/services/llm_calls.py` | `create_chat_completion()` and `create_embeddings()`: every CGU AIR call waits out its rate limits (2 requests at a time, 30 a minute) |
 | `backend/services/citations.py` | `complete_with_citations()`: asks the model once more when its reply has missing or invalid citations; `NO_ANSWER` for Ask AI |
 | `backend/services/retrieval.py` | Ask AI lexical retrieval: field weights, accent folding, synonym groups, date entities, and what counts as evidence (`_evidence()`). See Unrelated emails below |
+| `backend/services/semantic.py` | Search by meaning for Ask AI: one bge-m3 vector per email, combined with the keyword search. See Search by meaning below |
 | `backend/routers/` | `emails` (list/get/patch/delete), `chat` (Ask AI), `digest`, `fetch` (SSE, plus the auto-fetch loop started in `main.py`'s lifespan; one fetch at a time via `_FETCH_LOCK`), `settings` |
 | `frontend/src/pages/` | Inbox, Ask AI, Digest, Fetch, Settings |
 | `frontend/src/lib/` | `settings.ts` (types), `summaryFields.ts` (parser mirror), `digestSelection.ts` (mirror of backend selection), `useDefaultState.ts` |
@@ -121,11 +122,20 @@ Suggested next step (English):
 
 The model must cite every specific claim as `[Email #<id>]`. The backend rejects (HTTP 502) an answer with no citation or with an ID outside the emails it sent (`_validate_answer_citations`, `_validate_digest_citations`). Before that, `complete_with_citations()` sends one reminder with the valid IDs (one extra call, only when the first reply fails). The frontend turns citations into buttons that highlight the source row. Ask AI's no-match path returns a localized message without calling the LLM.
 
+## Search by meaning (Ask AI)
+
+- `search_emails()` (semantic.py) runs the keyword search, embeds the question with `bge-m3` and merges the two. If CGU AIR fails or there is no key, it returns the keyword results alone; Ask AI must never depend on the vectors.
+- One vector per email, made from the card (`email_text()`: subject, summaries, English actions, attachment summary), stored in table `email_vectors` in `data/emails.db`. The key is a hash of the model and the text, so a new summary gets a new vector by itself and unused vectors are deleted. Nothing needs to call it after a fetch: missing vectors are made at startup (background) and before a question (at most `INLINE_LIMIT`).
+- Merging: the similarity ranks, the best keyword match adds `KEYWORD_BONUS`. Not reciprocal rank fusion: on 640 questions over a 736-email inbox, it put the right email first less often than similarity alone (0.80 against 0.94 for plain questions).
+- Vectors cannot compare dates. A question with a date and no topic ("What is due this week?") uses keywords only; with a topic, the two lists take turns, keywords first.
+- `MIN_SIMILARITY` (0.50) is low on purpose: the model can reply `NO_ANSWER`, but a missed email cannot be repaired. Raising it to 0.54 lost 4 of 44 paraphrased questions on the demo inbox.
+- `eval/compare_semantic.py` scores keywords against both on the demo emails (embeddings only, no chat model). Query rewriting was measured too and left out: one more AI call of about 2 seconds, and it found the email for 17 of 34 questions that keywords missed, against 34 of 34 for vectors.
+
 ## Unrelated emails (Ask AI)
 
 A question that no email answers is stopped in two places. `retrieval_status` tells them apart.
 
-- **Search (`no_match`, no AI call).** `build_query_features()` splits a question into `topics` (what it is about) and the rest: question words (`GENERIC_QUESTION_WORDS`, `ASKING_CONCEPTS`) and words true of most campus emails (`BROAD_WORDS`, `BROAD_CONCEPTS`, `VIETNAMESE_BROAD_WORDS`). Broad words help ranking but never make an email relevant. With two topics, one must stand in a headline field (`HEADLINE_WEIGHT`); with three or more, two must be found. An email that only mentions the topic in a long field is returned only when no email is about it. A question with broad words only ("When does the semester start?") has no topics and keeps the older, looser rule.
+- **Search (`no_match`, no chat call).** Nothing is returned when no email is close in meaning and the keyword rules below find nothing. `build_query_features()` splits a question into `topics` (what it is about) and the rest: question words (`GENERIC_QUESTION_WORDS`, `ASKING_CONCEPTS`) and words true of most campus emails (`BROAD_WORDS`, `BROAD_CONCEPTS`, `VIETNAMESE_BROAD_WORDS`). Broad words help ranking but never make an email relevant. With two topics, one must stand in a headline field (`HEADLINE_WEIGHT`); with three or more, two must be found. An email that only mentions the topic in a long field is returned only when no email is about it. A question with broad words only ("When does the semester start?") has no topics and keeps the older, looser rule.
 - **Answer (`no_answer`, one AI call).** Keywords cannot tell "is about the winter break" from "says when the cafeteria is open in the winter break". The prompt lets the model reply `NO_ANSWER`; the router then shows a fixed message and the three closest emails, and drops anything else the model wrote. Without this, an honest "the emails do not say" has no citation and became a 502.
 - Before adding a word to a list, score `eval/` before and after, and look at a large real inbox too: a word that is rare in 12 demo emails can be in 100 real ones.
 
@@ -145,6 +155,6 @@ A question that no email answers is stopped in two places. `retrieval_status` te
 
 ## Known gaps
 
-- Retrieval is lexical: a question that uses other words than the summary finds nothing, and Thai matches only through `CONCEPT_GROUPS`. See `docs/MULTILINGUAL_RAG_PLAN.md`. Relative time words (today, this week, 下週, tuần này, ...) become date windows over dates written in the summaries (`RELATIVE_WINDOWS`), not over received time.
+- Ask AI searches the summaries, not the original text of an email. Without CGU AIR, the search is lexical only: other words than the summary find nothing, and Thai matches only through `CONCEPT_GROUPS`. See `docs/MULTILINGUAL_RAG_PLAN.md`. Relative time words (today, this week, 下週, tuần này, ...) become date windows over dates written in the summaries (`RELATIVE_WINDOWS`), not over received time.
 - `.xls` attachments and pictures inside Word or PowerPoint files are not read. A PDF is read up to 15 pages with 4 scanned pages; each attachment is cut at 12,000 characters and all of them at 30,000. The card does not yet tell the student that part of a file was skipped (the model sees a note).
 - Fetch needs Outlook on Windows or Apple Mail on macOS (New Outlook for Mac has no AppleScript). Apple Mail must have the CGU account (Internet Accounts > Microsoft Exchange) with attachments downloaded. There is no `.eml` import yet; `MimeMailItem` already parses raw emails for it.

@@ -70,7 +70,7 @@ page.on('request', async request => {
     try { chatRequests.push(JSON.parse(request.postData() || '{}')); } catch { chatRequests.push({}); }
     if (chatMode === 'error') { await sleep(300); return request.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ detail: 'CGU AIR returned an answer without citations.' }) }); }
     if (chatMode === 'nomatch') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'No saved email matches this question.', email_ids_used: [], retrieval: [], retrieval_status: 'no_match' }) });
-    if (chatMode === 'noanswer') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'None of your saved emails answers this question.', email_ids_used: firstId ? [firstId] : [], retrieval: [], retrieval_status: 'no_answer' }) });
+    if (chatMode === 'noanswer') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ answer: 'None of your saved emails answers this question.', email_ids_used: firstId ? [firstId] : [], retrieval: firstId ? [{ email_id: firstId, score: 0.6, matched_terms: [], matched_fields: ['meaning'] }] : [], retrieval_status: 'no_answer' }) });
     await sleep(400);
     return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({
       answer: `The activity takes place on 2026-07-19 [Email #${firstId}].`,
@@ -247,6 +247,7 @@ await sleep(500);
 t5 = await text();
 check(t5.includes('Your saved emails do not answer this'), 'No-answer explanation');
 if (firstId != null) check(t5.includes('Closest topic') && !t5.includes('Best match'), 'Closest emails are not shown as sources of an answer');
+if (firstId != null) check(t5.includes('Similar in meaning, in other words'), 'A source without shared words says so');
 await shot('03_ask_no_answer');
 
 chatMode = 'error';

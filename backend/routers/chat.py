@@ -15,8 +15,9 @@ from backend.services.citations import NO_ANSWER, cited_ids, complete_with_citat
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
 from backend.services.llm_calls import create_chat_completion
 from backend.services.prompts import build_extra_block, profile_block
-from backend.services.retrieval import RetrievalCandidate, is_follow_up, retrieve_emails
+from backend.services.retrieval import RetrievalCandidate, is_follow_up
 from backend.services.model_routing import model_for
+from backend.services.semantic import search_emails
 from backend.services.settings_store import load_settings
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -82,7 +83,7 @@ def _build_context(candidates: list[RetrievalCandidate]) -> str:
     parts = []
     for candidate in candidates:
         email = candidate.email
-        matched = ", ".join(candidate.matched_terms) or "semantic relevance"
+        matched = ", ".join(candidate.matched_terms) or "close in meaning, no shared words"
         fields = ", ".join(candidate.matched_fields)
         summary = email.get("summary", "") or ""
         structured_values = [
@@ -200,10 +201,12 @@ def ask_chat(req: ChatRequest):
 
     retrieval_query, preferred_ids = _retrieval_query(req)
     retrieval_started = time.perf_counter()
-    candidates = retrieve_emails(
+    candidates = search_emails(
         emails,
         retrieval_query,
         req.top_k,
+        db_path=DB_PATH,
+        get_client=get_llm_client,
         preferred_ids=preferred_ids,
     )
     retrieval_ms = (time.perf_counter() - retrieval_started) * 1000
@@ -234,7 +237,7 @@ def ask_chat(req: ChatRequest):
 Answer the user's question using ONLY the provided saved email summaries.
 Do not invent information.
 
-The emails below were picked by keyword search, so some or all of them may be about something else.
+The emails below were picked by a search tool, so some or all of them may be about something else.
 First decide whether any of them answers the question. An email that shares a word or a neighbouring topic with the question is not an answer.
 - If none of them answers it, reply with the single word {NO_ANSWER} and nothing else, in every language.
 - If they answer only part of it, answer that part and say which part the emails do not cover.
