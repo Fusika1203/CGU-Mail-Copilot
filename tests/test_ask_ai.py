@@ -316,6 +316,14 @@ def test_a_passing_mention_counts_only_when_no_email_is_about_the_topic():
     assert retrieve_emails([mention, *CORPUS], "Where is the motorcycle parking?", 5) == []
 
 
+def test_the_topic_comes_first_inside_a_time_window():
+    # Everything dated this month still counts, but not before what the question is about.
+    emails = _demo_inbox()
+    ids = [c.email["id"] for c in retrieve_emails(
+        emails, "Do I have any dormitory housing paperwork due this month?", 10, today=date(2026, 12, 11))]
+    assert ids[0] == 3 and len(ids) > 1, ids
+
+
 def test_vietnamese_accents_tell_single_syllables_apart():
     # Alone, a syllable keeps its accents: "đóng" (pay) is not "đông" (winter).
     winter = _email(400, summary=_summary(vi="Văn phòng đóng cửa trong kỳ nghỉ đông."))

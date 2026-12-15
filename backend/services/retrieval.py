@@ -1177,16 +1177,17 @@ def _score_document(
     # A multi-concept query should not be considered relevant because one common
     # word happened to appear in an otherwise unrelated email. A date inside the
     # asked time window ("this week") is the point of such a question, so it suffices.
+    in_window = features.time_window and matched_date
     evidence = "about"
-    if not (features.time_window and matched_date):
-        if features.topics:
-            evidence, share = _evidence(document, features, matched_date)
-            if not evidence:
-                return None
-            # "Lectures about medical AI": one that is about both comes before any lecture.
-            score *= 0.5 + share / 2
-        elif query_signal_count >= 3 and matched_query_signals < 2:
+    if features.topics:
+        evidence, share = _evidence(document, features, matched_date)
+        if not evidence and not in_window:
             return None
+        # "Lectures about medical AI": one that is about both comes before any lecture. "Safety
+        # training this month": safety training comes before whatever else is due this month.
+        score *= 0.5 + share / 2
+    elif query_signal_count >= 3 and matched_query_signals < 2 and not in_window:
+        return None
     # One Vietnamese syllable is not enough evidence for a question that asks more:
     # "đóng" (pay) alone must not answer "Khi nào phải đóng học phí?" (tuition).
     if (

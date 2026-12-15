@@ -1,0 +1,120 @@
+{"qid": "a01", "lang": "en", "question": "How long does the overseas internship last?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a01", "lang": "vi", "question": "Chương trình thực tập nước ngoài kéo dài bao lâu?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a01", "lang": "zh", "question": "海外實習要多久？", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a01", "lang": "th", "question": "ฝึกงานต่างประเทศใช้เวลากี่เดือน", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a02", "lang": "en", "question": "What documents do I need to renew my residence permit?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a02", "lang": "vi", "question": "Gia hạn thẻ cư trú cần giấy tờ gì?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a02", "lang": "zh", "question": "居留證延期需要什麼文件？", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a02", "lang": "th", "question": "ต่อวีซ่าต้องใช้เอกสารอะไรบ้าง", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a03", "lang": "en", "question": "Which day can't I use the school admin system?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a03", "lang": "vi", "question": "Ngày nào không dùng được hệ thống hành chính của trường?", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a03", "lang": "zh", "question": "校務系統哪一天不能用？", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a03", "lang": "th", "question": "ระบบมหาลัยใช้ไม่ได้วันไหน", "expected": ["<demo-008@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a04", "lang": "en", "question": "Are there still free beds in the dormitory?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a04", "lang": "vi", "question": "Ký túc xá còn giường trống không?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a04", "lang": "zh", "question": "宿舍還有床位嗎？", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a04", "lang": "th", "question": "หอพักยังมีเตียงว่างไหม", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a05", "lang": "en", "question": "Did our students win any competition recently?", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a05", "lang": "vi", "question": "Sinh viên trường mình có đoạt giải cuộc thi nào không?", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a05", "lang": "zh", "question": "我們學校的學生最近有得獎嗎？", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a05", "lang": "th", "question": "นักศึกษาของเราได้รางวัลอะไรบ้าง", "expected": ["<demo-009@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a06", "lang": "en", "question": "Someone asked me to verify my mailbox, is it real?", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a06", "lang": "vi", "question": "Có email bảo tôi xác minh hộp thư, có phải lừa đảo không?", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a06", "lang": "zh", "question": "要我驗證信箱的那封信是真的嗎？", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a06", "lang": "th", "question": "อีเมลที่ให้ยืนยันกล่องจดหมายเป็นของจริงไหม", "expected": ["<demo-010@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a07", "lang": "en", "question": "Was the scholarship deadline extended?", "expected": ["<demo-011@demo.cgu.edu.tw>", "<demo-001@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a07", "lang": "vi", "question": "Hạn nộp học bổng có được gia hạn không?", "expected": ["<demo-011@demo.cgu.edu.tw>", "<demo-001@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a07", "lang": "zh", "question": "獎學金的期限有延長嗎？", "expected": ["<demo-011@demo.cgu.edu.tw>", "<demo-001@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a07", "lang": "th", "question": "ทุนขยายเวลาไหม", "expected": ["<demo-011@demo.cgu.edu.tw>", "<demo-001@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a08", "lang": "en", "question": "Who has to sign the oral defense committee list?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a08", "lang": "vi", "question": "Danh sách hội đồng bảo vệ cần ai ký?", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a08", "lang": "zh", "question": "口試委員名單需要誰簽名？", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a08", "lang": "th", "question": "รายชื่อกรรมการสอบวิทยานิพนธ์ใครต้องเซ็น", "expected": ["<demo-012@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a09", "lang": "en", "question": "Is lunch provided at the internship info session?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a09", "lang": "vi", "question": "Buổi giới thiệu thực tập có phát cơm trưa không?", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a09", "lang": "zh", "question": "實習說明會有提供午餐嗎？", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a09", "lang": "th", "question": "งานแนะนำฝึกงานมีข้าวกลางวันไหม", "expected": ["<demo-007@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a10", "lang": "en", "question": "Which scholarships can international students apply for?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a10", "lang": "vi", "question": "Sinh viên quốc tế được xin những học bổng nào?", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a10", "lang": "zh", "question": "外籍生可以申請哪些獎學金？", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a10", "lang": "th", "question": "นักศึกษาต่างชาติสมัครทุนอะไรได้บ้าง", "expected": ["<demo-001@demo.cgu.edu.tw>", "<demo-011@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a11", "lang": "en", "question": "My ARC expires in February, what should I do?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a11", "lang": "vi", "question": "Thẻ ARC của tôi hết hạn vào tháng hai thì phải làm gì?", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a11", "lang": "zh", "question": "我的居留證二月到期，要怎麼辦？", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a11", "lang": "th", "question": "บัตร ARC ของฉันหมดอายุเดือนกุมภาพันธ์ต้องทำยังไง", "expected": ["<demo-005@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a12", "lang": "en", "question": "When does the first round of course selection end?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a12", "lang": "vi", "question": "Đợt chọn môn đầu tiên kết thúc khi nào?", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a12", "lang": "zh", "question": "初選什麼時候結束？", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a12", "lang": "th", "question": "เลือกวิชารอบแรกสิ้นสุดเมื่อไหร่", "expected": ["<demo-002@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a13", "lang": "en", "question": "Are there any lectures about medical AI?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a13", "lang": "vi", "question": "Có bài giảng nào về AI y khoa không?", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a13", "lang": "zh", "question": "有醫療AI的講座嗎？", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a13", "lang": "th", "question": "มีสัมมนาเรื่อง AI ทางการแพทย์ไหม", "expected": ["<demo-006@demo.cgu.edu.tw>"], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "a14", "lang": "en", "question": "Do international students get priority for dorm rooms?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a14", "lang": "vi", "question": "Sinh viên quốc tế có được ưu tiên ở ký túc xá không?", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a14", "lang": "zh", "question": "外籍生申請宿舍有優先嗎？", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "a14", "lang": "th", "question": "นักศึกษาต่างชาติได้สิทธิ์หอพักก่อนไหม", "expected": ["<demo-003@demo.cgu.edu.tw>"], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n01", "kind": "far", "lang": "en", "question": "When is the swimming class?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n01", "kind": "far", "lang": "vi", "question": "Lớp bơi khi nào bắt đầu?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n01", "kind": "far", "lang": "zh", "question": "游泳課什麼時候開始？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n01", "kind": "far", "lang": "th", "question": "เรียนว่ายน้ำวันไหน", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n02", "kind": "far", "lang": "en", "question": "How much does student health insurance cost?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n02", "kind": "far", "lang": "vi", "question": "Bảo hiểm y tế sinh viên bao nhiêu tiền?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n02", "kind": "far", "lang": "zh", "question": "學生健保費是多少？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n02", "kind": "far", "lang": "th", "question": "ประกันสุขภาพนักศึกษาเท่าไหร่", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n03", "kind": "far", "lang": "en", "question": "How do I replace a lost student ID card?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n03", "kind": "far", "lang": "vi", "question": "Mất thẻ sinh viên thì làm lại ở đâu?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n03", "kind": "far", "lang": "zh", "question": "學生證遺失要怎麼補辦？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n03", "kind": "far", "lang": "th", "question": "บัตรนักศึกษาหายต้องทำยังไง", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n04", "kind": "near", "lang": "en", "question": "Is the cafeteria open during the winter break?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n04", "kind": "near", "lang": "vi", "question": "Căng tin có mở cửa trong kỳ nghỉ đông không?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n04", "kind": "near", "lang": "zh", "question": "寒假期間學生餐廳有開嗎？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n04", "kind": "near", "lang": "th", "question": "โรงอาหารเปิดช่วงปิดเทอมฤดูหนาวไหม", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n05", "kind": "far", "lang": "en", "question": "When is the job fair?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n05", "kind": "far", "lang": "vi", "question": "Hội chợ việc làm diễn ra khi nào?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n05", "kind": "far", "lang": "zh", "question": "就業博覽會是哪一天？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n05", "kind": "far", "lang": "th", "question": "งานจัดหางานวันไหน", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n06", "kind": "far", "lang": "en", "question": "How do I book a badminton court?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n06", "kind": "far", "lang": "vi", "question": "Đặt sân cầu lông như thế nào?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n06", "kind": "far", "lang": "zh", "question": "羽球場要怎麼預約？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n06", "kind": "far", "lang": "th", "question": "จองสนามแบดยังไง", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n07", "kind": "far", "lang": "en", "question": "When does the shuttle bus to Taipei leave?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n07", "kind": "far", "lang": "vi", "question": "Xe đưa đón đi Đài Bắc chạy lúc mấy giờ?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n07", "kind": "far", "lang": "zh", "question": "往台北的接駁車幾點開？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n07", "kind": "far", "lang": "th", "question": "รถรับส่งไปไทเปออกกี่โมง", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n08", "kind": "far", "lang": "en", "question": "Is there a Chinese language class for beginners?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n08", "kind": "far", "lang": "vi", "question": "Có lớp tiếng Trung cho người mới bắt đầu không?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n08", "kind": "far", "lang": "zh", "question": "有初級華語班嗎？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n08", "kind": "far", "lang": "th", "question": "มีคอร์สภาษาจีนสำหรับผู้เริ่มต้นไหม", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n09", "kind": "near", "lang": "en", "question": "Where can I print and bind my thesis?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n09", "kind": "near", "lang": "vi", "question": "In và đóng quyển luận văn ở đâu?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n09", "kind": "near", "lang": "zh", "question": "論文要在哪裡印刷裝訂？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n09", "kind": "near", "lang": "th", "question": "พิมพ์เล่มวิทยานิพนธ์ได้ที่ไหน", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n10", "kind": "far", "lang": "en", "question": "Is school closed because of the typhoon?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n10", "kind": "far", "lang": "vi", "question": "Trường có nghỉ học vì bão không?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n10", "kind": "far", "lang": "zh", "question": "颱風天學校有停課嗎？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n10", "kind": "far", "lang": "th", "question": "พายุเข้ามหาลัยหยุดไหม", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n11", "kind": "near", "lang": "en", "question": "Can I get a refund after dropping a course?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n11", "kind": "near", "lang": "vi", "question": "Rút môn thì có được hoàn tiền không?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n11", "kind": "near", "lang": "zh", "question": "退選課程可以退費嗎？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n11", "kind": "near", "lang": "th", "question": "ถอนรายวิชาแล้วได้เงินคืนไหม", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n12", "kind": "near", "lang": "en", "question": "When are the final exam grades released?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n12", "kind": "near", "lang": "vi", "question": "Khi nào có điểm thi cuối kỳ?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n12", "kind": "near", "lang": "zh", "question": "期末考成績什麼時候公布？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n12", "kind": "near", "lang": "th", "question": "เกรดปลายภาคออกเมื่อไหร่", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n13", "kind": "far", "lang": "en", "question": "Who won the basketball game?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n13", "kind": "far", "lang": "vi", "question": "Đội nào thắng trận bóng rổ?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n13", "kind": "far", "lang": "zh", "question": "籃球比賽誰贏了？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n13", "kind": "far", "lang": "th", "question": "ใครชนะแข่งบาสเกตบอล", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n14", "kind": "far", "lang": "en", "question": "Is there a flu vaccine on campus?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n14", "kind": "far", "lang": "vi", "question": "Trong trường có tiêm vắc xin cúm không?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n14", "kind": "far", "lang": "zh", "question": "校園有流感疫苗接種嗎？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n14", "kind": "far", "lang": "th", "question": "ในมหาลัยมีฉีดวัคซีนไข้หวัดใหญ่ไหม", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n15", "kind": "far", "lang": "en", "question": "How do I connect to the campus VPN?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n15", "kind": "far", "lang": "vi", "question": "Kết nối VPN của trường như thế nào?", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n15", "kind": "far", "lang": "zh", "question": "學校的VPN要怎麼連線？", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n15", "kind": "far", "lang": "th", "question": "เชื่อมต่อ VPN มหาลัยยังไง", "expected": [], "split": "dev", "verified": false, "author": "draft"}
+{"qid": "n16", "kind": "far", "lang": "en", "question": "When is the alumni reunion?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n16", "kind": "far", "lang": "vi", "question": "Ngày họp mặt cựu sinh viên là khi nào?", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n16", "kind": "far", "lang": "zh", "question": "校友返校日是哪天？", "expected": [], "split": "test", "verified": false, "author": "draft"}
+{"qid": "n16", "kind": "far", "lang": "th", "question": "งานคืนสู่เหย้าศิษย์เก่าวันไหน", "expected": [], "split": "test", "verified": false, "author": "draft"}
