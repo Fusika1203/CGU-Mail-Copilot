@@ -138,8 +138,9 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
             <li className={mailSource ? 'is-ok' : ''}>
               {mailSource ? <CheckCircle2 size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
               <span>
-                <strong>{mailSource === null ? 'No supported mail app on this computer' : mailSource === 'Apple Mail' ? 'Apple Mail signed in to your CGU account' : mailSource ? 'Outlook is open and signed in' : 'Mail app must be open and signed in'}</strong>
+                <strong>{mailSource === null ? 'No supported mail app on this computer' : mailSource === 'Apple Mail' ? 'Reads mail from Apple Mail' : mailSource ? 'Reads mail from classic Outlook' : 'Mail app must be open and signed in'}</strong>
                 {mailSource === null && <small>Fetching needs Outlook on Windows or Apple Mail on a Mac; the inbox still works from saved emails.</small>}
+                {mailSource === 'Outlook' && <small>Keep Outlook open and signed in to your CGU account. The new Outlook app cannot be read.</small>}
                 {mailSource === 'Apple Mail' && <small>Reads the Inbox of the Apple Mail account with a cgu.edu.tw address. Add it in System Settings &gt; Internet Accounts &gt; Microsoft Exchange.</small>}
               </span>
             </li>
@@ -166,7 +167,7 @@ export default function FetchPage({ onFetchComplete, defaults, mailSource, apiKe
               <label className="label" htmlFor="max-new">New emails to summarize</label>
               <input id="max-new" className="input num" type="number" min={1} max={50} value={maxSummarize}
                 onChange={e => setMaxSummarize(clamp(e.target.value, 1, 50))} />
-              <p className="hint">Each one costs about 1 CGU AIR call; scanned PDFs about 2.</p>
+              <p className="hint">Each one costs 1 CGU AIR call, plus 1 for each picture or scanned PDF page (at most 4 per PDF).</p>
             </div>
           </div>
           <label className="check" style={{ marginTop: 16 }}>

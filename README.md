@@ -81,6 +81,8 @@ The profile is sent to CGU AIR inside every prompt, so keep student IDs and phon
 
 Their student-facing fields are in Vietnamese, to show a reading language other than English; every email also carries English fields, and the summary panel switches between the two. To reset the demo database: `python scripts/seed_demo_db.py --force`.
 
+The file holds no email bodies or attachments, only summaries prepared for the demo: none was produced by running the pipeline. So the phishing email (#10) shows what a good result looks like, not that the model resists prompt injection, and the same holds for the date conflict in #12. The dates are set for the poster and the final presentation (15 to 21 December 2026): the scholarship (#1, corrected by #11), dormitory (#3) and committee list (#12) notices are all in This week then, none under Missed.
+
 ## Deadline tracking
 
 Schools often change a deadline by sending a new email, and a body and its attachment sometimes disagree. The app handles both:
