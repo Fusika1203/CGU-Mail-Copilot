@@ -1,6 +1,6 @@
 // Shared helpers for the notice-board UI: priority and type metadata, deadline
 // parsing into board lanes, and small text utilities used by several pages.
-import type { Email, EmailType, Priority } from '../types';
+import type { DeadlineCheck, Email, EmailType, Priority } from '../types';
 
 export const PRIORITIES: Priority[] = ['High', 'Medium', 'Low'];
 
@@ -120,6 +120,13 @@ export function dueOf(email: Email, today = new Date()): Due | null {
   const upcoming = dates.find(d => parseYmd(d) >= t0);
   const iso = upcoming ?? dates.reduce((a, b) => (a > b ? a : b));
   return { iso, days: Math.round((parseYmd(iso) - t0) / DAY), count: dates.length };
+}
+
+/** The check of the date on the card. None for an older email, and none when a later email
+ *  changed the deadline: that date comes from the other email, whose own card shows its check. */
+export function checkOf(email: Pick<Email, 'deadlineCheck' | 'supersededBy'>, due: Due | null): DeadlineCheck | null {
+  if (!due || email.supersededBy != null) return null;
+  return email.deadlineCheck.find(c => c.date === due.iso) ?? null;
 }
 
 export function dueLabel(due: Due): string {

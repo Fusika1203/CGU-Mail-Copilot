@@ -7,6 +7,8 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+from backend.deps import ensure_deadline_check_column
+from backend.services.deadline_check import check_summary
 from utils import clean_text, get_attachment_names, get_latest_inbox_mail_items, print_email_menu
 
 from email_processor import (
@@ -65,6 +67,7 @@ def init_database() -> None:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(processed_emails)")}
         if "conversation_id" not in columns:
             conn.execute("ALTER TABLE processed_emails ADD COLUMN conversation_id TEXT")
+        ensure_deadline_check_column(conn)
 
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_processed_emails_conversation "
@@ -221,8 +224,8 @@ def get_existing_summary(message_uid: str) -> dict | None:
     return record
 
 
-def save_summary_record(item, message_uid: str, summary: str) -> None:
-    """Save one email summary into SQLite."""
+def save_summary_record(item, message_uid: str, summary: str, deadline_check: str | None = None) -> None:
+    """Save one email summary into SQLite, with its deadline check (see summarize_and_check)."""
     subject = clean_text(getattr(item, "Subject", ""))
     sender_name = clean_text(getattr(item, "SenderName", ""))
     sender_email = clean_text(getattr(item, "SenderEmailAddress", ""))
@@ -242,9 +245,10 @@ def save_summary_record(item, message_uid: str, summary: str) -> None:
                 attachment_names,
                 summary,
                 processed_at,
-                conversation_id
+                conversation_id,
+                deadline_check
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 message_uid,
@@ -257,6 +261,7 @@ def save_summary_record(item, message_uid: str, summary: str) -> None:
                 summary,
                 datetime.now().isoformat(timespec="seconds"),
                 get_conversation_id(item),
+                deadline_check,
             ),
         )
 
@@ -264,7 +269,15 @@ def save_summary_record(item, message_uid: str, summary: str) -> None:
 
 
 def summarize_selected_email(item) -> str:
-    """Summarize one email and its attachments using the Step 5 pipeline."""
+    """The summary alone, for scripts that only print it."""
+    return summarize_and_check(item)[0]
+
+
+def summarize_and_check(item) -> tuple[str, str | None]:
+    """Summarize one email and its attachments, then look for the deadline in their text.
+
+    Returns (summary, deadline check as JSON). The check is plain code: no extra AI call.
+    """
     print("\n=== Reading email body ===")
     email_context = build_email_metadata_and_body(item)
     print(f"Email context length: {len(email_context):,} characters.")
@@ -277,7 +290,7 @@ def summarize_selected_email(item) -> str:
     print("\n=== Calling CGU AIR API for final summary ===")
     final_summary = summarize_email_and_attachments(email_context, attachment_context)
 
-    return final_summary
+    return final_summary, check_summary(final_summary, email_context, attachment_context)
 
 
 def print_database_stats() -> None:
@@ -346,12 +359,12 @@ def main() -> None:
         print(existing_record["summary"])
         return
 
-    final_summary = summarize_selected_email(selected_item)
+    final_summary, deadline_check = summarize_and_check(selected_item)
 
     print("\n=== Final email summary ===")
     print(final_summary)
 
-    save_summary_record(selected_item, message_uid, final_summary)
+    save_summary_record(selected_item, message_uid, final_summary, deadline_check)
 
     print("\n=== Saved to SQLite ===")
     print(f"Database path: {DB_PATH}")

@@ -22,6 +22,7 @@ from fastapi import HTTPException  # noqa: E402
 from backend.routers import emails as emails_mod  # noqa: E402
 from backend.routers import fetch as fetch_mod  # noqa: E402
 
+CHECK = '[{"date": "2026-12-11", "status": "verified", "source": "body", "quote": "至12月11日止"}]'
 OLD = "Priority: High\nEmail type: course\nEnglish subject: Course withdrawal\nOne-sentence summary: ยื่นคำร้อง停修\n"
 NEW = "Priority: High\nEmail type: course\nEnglish subject: Course withdrawal\nOne-sentence summary: ยื่นคำร้องถอนรายวิชา\n"
 
@@ -53,7 +54,7 @@ def test_route_replaces_the_summary_and_keeps_the_id():
     original = emails_mod.DB_PATH, emails_mod.resummarize_email
     with tempfile.TemporaryDirectory() as directory:
         emails_mod.DB_PATH = _temp_db(directory)
-        emails_mod.resummarize_email = lambda uid: calls.append(uid) or NEW
+        emails_mod.resummarize_email = lambda uid: calls.append(uid) or (NEW, CHECK)
         try:
             email = emails_mod.resummarize(7)
             conn = sqlite3.connect(emails_mod.DB_PATH)
@@ -65,6 +66,8 @@ def test_route_replaces_the_summary_and_keeps_the_id():
             emails_mod.DB_PATH, emails_mod.resummarize_email = original
     assert calls == ["<7@demo>"]
     assert email["id"] == 7 and count == 1
+    # The database had no deadline_check column: it is added, and the new check is saved.
+    assert email["deadline_check"][0]["quote"] == "至12月11日止"
     assert "停修" not in email["summary"] and "ถอนรายวิชา" in email["summary"]
 
 
@@ -72,7 +75,7 @@ def _with_fake_pipeline(items, fn):
     """Run fn with a fake mail source and a fake db_writer whose summary is NEW."""
     fake_db_writer = types.ModuleType("db_writer")
     fake_db_writer.get_message_uid = lambda item: item.uid
-    fake_db_writer.summarize_selected_email = lambda item: NEW
+    fake_db_writer.summarize_and_check = lambda item: (NEW, CHECK)
     saved = fetch_mod._mail_source, fetch_mod.cgu_api_key, sys.modules.get("db_writer")
     fetch_mod._mail_source = lambda: ("Apple Mail", lambda limit: items)
     fetch_mod.cgu_api_key = lambda: "dummy"
@@ -89,7 +92,7 @@ def _with_fake_pipeline(items, fn):
 
 def test_finds_the_saved_email_in_the_mail_source():
     items = [SimpleNamespace(uid="<1@demo>"), SimpleNamespace(uid="<7@demo>")]
-    assert _with_fake_pipeline(items, lambda: fetch_mod.resummarize_email("<7@demo>")) == NEW
+    assert _with_fake_pipeline(items, lambda: fetch_mod.resummarize_email("<7@demo>")) == (NEW, CHECK)
     assert not fetch_mod._FETCH_LOCK.locked()
 
 

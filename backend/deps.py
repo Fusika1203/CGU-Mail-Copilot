@@ -123,6 +123,21 @@ def summary_language(summary: str) -> str:
 
 # ── SQLite helpers ─────────────────────────────────────────────────────────────
 
+def ensure_deadline_check_column(conn: sqlite3.Connection) -> None:
+    """Add the column to a database created before the deadline check; old rows stay NULL."""
+    if "deadline_check" not in {row[1] for row in conn.execute("PRAGMA table_info(processed_emails)")}:
+        conn.execute("ALTER TABLE processed_emails ADD COLUMN deadline_check TEXT")
+
+
+def _deadline_check(raw: str | None) -> list[dict]:
+    """Saved deadline check; [] for an email saved before it existed."""
+    try:
+        entries = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+
+
 def db_rows_to_summaries(rows: list[sqlite3.Row]) -> list[dict]:
     out = []
     for r in rows:
@@ -153,6 +168,7 @@ def db_rows_to_summaries(rows: list[sqlite3.Row]) -> list[dict]:
             "deadline":         extract_field(summary, "Deadline or important date"),
             "deadline_sources": extract_field(summary, "Deadline sources"),
             "deadline_conflict": extract_field(summary, "Deadline conflict"),
+            "deadline_check":   _deadline_check(d.get("deadline_check")),
             "conversation_id":  d.get("conversation_id") or "",
             "required_actions":    extract_field(summary, "Required actions"),
             "required_actions_en": extract_field(summary, "Required actions (English)"),

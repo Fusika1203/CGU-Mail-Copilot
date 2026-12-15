@@ -81,7 +81,7 @@ The profile is sent to CGU AIR inside every prompt, so keep student IDs and phon
 
 Their student-facing fields are in Vietnamese, to show a reading language other than English; every email also carries English fields, and the summary panel switches between the two. To reset the demo database: `python scripts/seed_demo_db.py --force`.
 
-The file holds no email bodies or attachments, only summaries prepared for the demo: none was produced by running the pipeline. So the phishing email (#10) shows what a good result looks like, not that the model resists prompt injection, and the same holds for the date conflict in #12. The dates are set for the poster and the final presentation (15 to 21 December 2026): the scholarship (#1, corrected by #11), dormitory (#3) and committee list (#12) notices are all in This week then, none under Missed.
+The summaries were prepared for the demo: none was produced by running the pipeline. Five notices (#1, #2, #3, #11, #12) also carry a short made-up original text, and their Verified badge comes from the app's real date check on that text. So the phishing email (#10) shows what a good result looks like, not that the model resists prompt injection, and the same holds for the date conflict in #12. The dates are set for the poster and the final presentation (15 to 21 December 2026): the scholarship (#1, corrected by #11), dormitory (#3) and committee list (#12) notices are all in This week then, none under Missed.
 
 ## Deadline tracking
 
@@ -90,6 +90,10 @@ Schools often change a deadline by sending a new email, and a body and its attac
 - **Inside one email**: the summary prompt asks for `Deadline sources` (each date with where it appears: email body or attachment name) and `Deadline conflict` (`None`, or one sentence naming both dates and sources). The card shows a warning and suggests confirming with the office.
 - **Across emails**: `backend/services/deadline_tracking.py` links a later notice to an earlier one when it says a date changed (更正, 延長, extended, postponed…), comes from the same sender or a CGU address, and shares the Outlook conversation or a near-identical subject. It must also name a new date and arrive no later than a week after the old deadline, so reminders and recurring notices are left alone. The old card then shows the new date with a "Date changed" badge, and Ask AI and Digest are told to use the newer date and cite both emails. No LLM call, so it costs no quota.
 
+## Verified dates
+
+When an email is fetched, plain code looks for the card's deadline in the original text (subject, body, attachment text) and keeps the sentence it found. The card then shows **Verified** with that sentence. If the date is in none of them, or only in a picture that the vision model read, it shows **Check original**. Verified means that the date is written in the email, not that the notice itself is right. It costs no quota. Emails saved before this feature show no badge until they are summarized again.
+
 ## Data and secrets
 
 Never commit `.env`, `.venv/`, `data/`, any SQLite database, real email content or attachments, or `frontend/node_modules/`. Screenshots from `frontend/test_ui.mjs` go to `frontend/test_screenshots/`, which is ignored because they can show real inbox data.
@@ -97,7 +101,7 @@ Never commit `.env`, `.venv/`, `data/`, any SQLite database, real email content 
 ## Tests
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 cd frontend; npx tsc -b; npx eslint src
 ```

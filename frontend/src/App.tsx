@@ -69,6 +69,7 @@ function toEmail(raw: any): Email {
     deadline: deadline || null,
     deadlineSources: parseField(summary, 'Deadline sources') || raw.deadline_sources || '',
     deadlineConflict: parseField(summary, 'Deadline conflict') || raw.deadline_conflict || '',
+    deadlineCheck: Array.isArray(raw.deadline_check) ? raw.deadline_check : [],
     supersededBy: typeof raw.superseded_by === 'number' ? raw.superseded_by : null,
     latestDeadline: raw.latest_deadline ?? '',
     updatesIds: Array.isArray(raw.updates_ids) ? raw.updates_ids : [],

@@ -21,7 +21,7 @@ This handbook explains what we promised, what the app does today, what needs wor
 
 - The app runs from end to end: Inbox, Ask AI, Digest, Fetch and Settings all exist.
 - On 11 and 12 December we merged deadline-change tracking (with stricter rules), Mac support, automatic fetch, "summarize again", much better Thai search, a newest-first Inbox and "Write my prompt". [Section 2.1](#21-finished) has the list.
-- The feature that makes us different, **Verified / Check original** with the source sentence, is not built yet.
+- The feature that makes us different, **Verified / Check original** with the source sentence, is done for the deadline field on `feat/verified-deadline`, not merged yet ([CARD-1 and CARD-2](#card-1)).
 - Search works in English, Vietnamese and most Thai questions. Chinese still misses some questions, including the dormitory deadline. Vietnamese questions no longer return many unrelated emails (`fix/vietnamese-search`, not merged yet).
 - We have no evaluation results yet. The golden questions and the scoring script have started on the branch `eval/eval-1-golden-set`, which is not merged. Technical strength is 60% of the grade, so this is as important as any feature.
 
@@ -47,7 +47,7 @@ Sources: the submitted proposal and the proposal deck. **Working** means the cod
 | Priority based on a personal profile | The urgent few come first | Working. "Write my prompt" (Settings > Prompts) turns a short self-description into the summary prompt, but new users are still not asked for a profile | [PERS-2](#fusika-next) |
 | "✓ Applies to you" on the card (slide 6) | Answers "is this for me?" | Missing. The profile affects priority, but the card does not say who the notice is for | [PERS-1](#fusika-next) |
 | Reads PDF, Word, Excel and poster attachments | The key detail is often in the file | Working. On `fix/vietnamese-search`, scanned and poster pages inside a PDF, `.doc`, `.odt` and `.pptx` are read too. Still open: `.xls`, and telling the student when part of a file was skipped | [FETCH-4](#por-next), [OPS-4](#shared-tasks) |
-| **Verified / Check original**, with the source sentence (slides 5, 6, 11) | Trust a date without reading Chinese | **Missing.** The app does not save the original text, so nothing can be checked against it | [CARD-1, CARD-2](#card-1) |
+| **Verified / Check original**, with the source sentence (slides 5, 6, 11) | Trust a date without reading Chinese | Done for the deadline on `feat/verified-deadline`. Emails saved earlier have no badge until they are summarized again | [CARD-1, CARD-2](#card-1) |
 | All / This week / Missed / Later / Done | See what is due now | Working. All lists the newest email first, and each view can sort by "Due soonest". Urgent emails without a date still go to Later | [UI-1](#fusika-next) |
 | Ask AI in any language, with citations | Ask without knowing the Chinese office name | Mostly working. It understands "this week" and remembers 10 turns. Gaps in Chinese. Unrelated emails in Vietnamese are fixed on `fix/vietnamese-search` | [RET-1](#ret-1) to [RET-4](#ret-4) |
 | "No match" instead of a guess, and which office to ask (slide 7) | No confident wrong answers | Partly. The reply names no office. Vietnamese questions get "no match" on `fix/vietnamese-search`; English and Thai still miss some | [RET-3](#ret-3), [ASK-2](#ask-1) |
@@ -80,6 +80,7 @@ Do not start these again. If an older note, issue or agent mentions them, they a
 | Search reads every date format in the ROC-1 list (25 of 25, was 11), including `民國115年`, `115.12.15`, ranges, Chinese numerals, `Dec. 15` and Thai months; "What is due on 15 December?" finds #1 and #11 ([RET-2](#ret-2)) | Fusika | `fix/ret-2-roc-dates` |
 | Attachments: PDFs are read page by page, so scanned and poster pages reach the vision model ([FETCH-4](#por-next)); PyMuPDF replaces pypdf; `.doc`, `.odt` and `.pptx` are read; CGU AIR rate limits are waited out instead of losing the poster; Chinese left in a reading-language field is rewritten with one short extra call; Vietnamese summaries use one fixed word per office and study term | Fusika | `fix/vietnamese-search` |
 | Urgent tasks without a date start in This week ([UI-1](#fusika-next)); one automatic retry when the AI forgets a citation ([OPS-3](#shared-tasks)); short English questions with their own topic are no longer follow-ups ([RET-5](#fusika-next)) | Fusika | `fix/ui-1-ops-3-ret-5` |
+| **Verified / Check original** for the deadline, with the source sentence ([CARD-1, CARD-2](#card-1)); Chinese source text for five demo notices ([DEMO-1](#demo-1), point 2) | Fusika | `feat/verified-deadline` |
 | `2026年12月15日` no longer shows as the year 21937 (OPS-5) | HengB | #18 |
 | "Write my prompt": the AI writes the summary prompt from a short self-description | Por | #20 |
 | `setup.bat` installs everything; the CGU AIR key is added and checked in Settings > Connection | Fusika | `feat/api-key-setup` |
@@ -115,10 +116,10 @@ Read one of these paths from start to finish before you change anything on it.
 
 1. [FetchPage.tsx](../frontend/src/pages/FetchPage.tsx) calls `POST /api/fetch`.
 2. [fetch.py](../backend/routers/fetch.py) `_sync_fetch` takes the fetch lock, then `_fetch_new_mail` reads Outlook or Apple Mail (`_mail_source`), skips saved and forwarded emails, and streams the progress. Automatic fetch (`auto_fetch_loop`) uses the same path.
-3. [db_writer.py](../db_writer.py) `summarize_selected_email` runs the pipeline for one email.
+3. [db_writer.py](../db_writer.py) `summarize_and_check` runs the pipeline for one email.
 4. [email_processor.py](../email_processor.py) reads the body (`build_email_metadata_and_body`) and the attachments (`build_attachment_context`, which calls `process_attachment` for each file and `read_pdf` for a PDF), then calls the model (`summarize_email_and_attachments`).
 5. [prompts.py](../backend/services/prompts.py) `build_summary_prompt` builds the prompt from the profile, the editable instructions and the locked output format.
-6. `save_summary_record` in [db_writer.py](../db_writer.py) saves **only the summary text**. The original body and attachment text are dropped here.
+6. `save_summary_record` in [db_writer.py](../db_writer.py) saves **only the summary text** and the result of [deadline_check.py](../backend/services/deadline_check.py), which looked for the deadline in the original text. The original body and attachment text are dropped here.
 7. [deps.py](../backend/deps.py) `db_rows_to_summaries` splits the summary into fields for the Inbox, Ask AI and Digest.
 8. [deadline_tracking.py](../backend/services/deadline_tracking.py) `annotate_deadline_updates` links corrections to older notices. It runs on every read, with no AI and no database column.
 
@@ -144,6 +145,7 @@ Most hidden bugs come from changing only one of these.
 | --- | --- |
 | A summary field or label | `SUMMARY_OUTPUT_CONTRACT` in [prompts.py](../backend/services/prompts.py), `SUMMARY_LABELS` in [deps.py](../backend/deps.py), `SUMMARY_LABELS` in [summaryFields.ts](../frontend/src/lib/summaryFields.ts), the demo data, [test_settings.py](../tests/test_settings.py) |
 | A database column or table | `init_database` in [db_writer.py](../db_writer.py), `SCHEMA` in [seed_demo_db.py](../scripts/seed_demo_db.py), `db_rows_to_summaries` in [deps.py](../backend/deps.py), [types.ts](../frontend/src/types.ts), `toEmail` in [App.tsx](../frontend/src/App.tsx) |
+| What replaces a saved summary | Save the `deadline_check` of the same run in the same UPDATE (`resummarize` in [emails.py](../backend/routers/emails.py)), or an old badge sits next to a new date |
 | The rule for which date is current | `annotate_deadline_updates` in [deadline_tracking.py](../backend/services/deadline_tracking.py) and `currentDeadline` in [notice.ts](../frontend/src/lib/notice.ts) |
 | Which emails go into a digest | `_select_emails` in [digest.py](../backend/routers/digest.py) and [digestSelection.ts](../frontend/src/lib/digestSelection.ts) |
 | The phrase "No action required" | [prompts.py](../backend/services/prompts.py), `NO_ACTION` and `NO_ACTION_START` in both [notice.ts](../frontend/src/lib/notice.ts) and [digest.py](../backend/routers/digest.py) |
@@ -240,6 +242,12 @@ This is the main promise of our proposal. Start with the **deadline** field only
 - **Do not forget "summarize again".** It replaces only the summary ([emails.py L113-L136](../backend/routers/emails.py#L113-L136)). It must also save the new source text and check the date again, or an old badge will sit next to a new date.
 - **Be careful with posters.** Their text is written by the vision model, so a matching quote only proves that the model agrees with itself. See decision 3 in section 9.
 - **Done when:** a card shows the Chinese sentence next to the date, and tests cover a correct quote, an invented quote, a wrong ROC year, a quote without a year, and an old email with no saved source (which must show Check original).
+- **Done on `feat/verified-deadline`, in a lighter form** (`backend/services/deadline_check.py`). The plan above changed in three ways:
+  1. No table with the full text. The check runs while the text is still in memory, and only the sentence with the date is saved. This keeps less private text on the computer.
+  2. No quote from the model and no change to the summary format. Plain code finds the date itself, so there is no invented quote to catch and no extra quota.
+  3. An email saved earlier shows **no badge**, not Check original. Otherwise every old card would carry a warning that says nothing about its date.
+- **What it does not prove:** Verified means that the date is written in the email, not that it is the right deadline. The student reads the sentence to judge that. Say it this way on the poster.
+- **Tested:** 13 tests, the five demo notices, and a count on 14 real attachments: of 14 dates that the summary said came from a file, 12 were found. The other two were a date the model had worked out itself and an old news date; neither was the deadline shown on a card. **Not tested:** a live fetch from Outlook with CGU AIR, and real email bodies.
 
 <a id="fusika-next"></a>
 #### Next and later
@@ -293,7 +301,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
   3. Email #10 (phishing) has a summary written by hand. It shows how a good result looks, but it does **not** prove that the app resists prompt injection. The same is true for the "dates differ" text in #12.
 - **Where:** [demo_emails.json](../sample_data/demo_emails.json) and [seed_demo_db.py](../scripts/seed_demo_db.py).
 - **Done when:** the examples we plan to show are not under Missed on 21 December, the main notices include their Chinese text, and the README says which summaries were written by hand.
-- **Points 1 and 3 done on `fix/freeze-day-polish`:** #3 now closes on 2026-12-29, and #12 gives 2026-12-30 in the body and 2026-12-23 in the attachment. From 15 to 21 December, #1, #3, #11 and #12 are in This week and nothing is under Missed. The README says the demo summaries were not produced by the pipeline. **Still open:** point 2, the Chinese text (with CARD-1).
+- **Points 1 and 3 done on `fix/freeze-day-polish`:** #3 now closes on 2026-12-29, and #12 gives 2026-12-30 in the body and 2026-12-23 in the attachment. From 15 to 21 December, #1, #3, #11 and #12 are in This week and nothing is under Missed. The README says the demo summaries were not produced by the pipeline. **Point 2 done on `feat/verified-deadline`:** #1, #2, #3, #11 and #12 have a short made-up Chinese text, and the app's own check gives them the badge.
 
 <a id="hengb-next"></a>
 #### Other tasks
@@ -530,7 +538,7 @@ Claude Code reads `CLAUDE.md` by itself. With other tools, ask the agent to open
 ### 8.3 Checks before a pull request
 
 ```powershell
-python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py
+python tests/test_settings.py; python tests/test_digest.py; python tests/test_ask_ai.py; python tests/test_deadline_tracking.py; python tests/test_deadline_check.py
 python tests/test_apple_mail.py; python tests/test_auto_fetch.py; python tests/test_resummarize.py
 $env:CGU_API_KEY="dummy"; python tests/test_dedup.py; python tests/test_pipeline.py
 node frontend/test_notice.mjs; node frontend/test_digest_selection.mjs
@@ -573,7 +581,7 @@ In the pull request, write: the task ID, what changed for the student, how you t
 | Action card | The summary of one email: priority, type, deadline, steps, next step |
 | ROC year | Taiwan calendar. Add 1911, so 115 is 2026 |
 | Buddhist year | Thai calendar. Subtract 543, so 2569 is 2026 |
-| Verified / Check original | Code confirmed the field against the source sentence, or the student should look at the original |
+| Verified / Check original | Code found the card's date in the text of the email or attachment, or the student should look at the original |
 | Retrieval | Finding the saved emails that may answer a question |
 | BM25 | Keyword ranking that gives rare words more weight |
 | bge-m3 | A multilingual model that turns text into vectors, so we can search by meaning |

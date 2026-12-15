@@ -13,12 +13,16 @@ import argparse
 import json
 import sqlite3
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = PROJECT_DIR / "data" / "emails.db"
 SEED_PATH = PROJECT_DIR / "sample_data" / "demo_emails.json"
+
+# Importable both as a script and from the tests.
+if str(PROJECT_DIR) not in sys.path:
+    sys.path.insert(0, str(PROJECT_DIR))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS processed_emails (
@@ -32,11 +36,25 @@ CREATE TABLE IF NOT EXISTS processed_emails (
     attachment_names TEXT,
     summary TEXT,
     processed_at TEXT NOT NULL,
-    conversation_id TEXT
+    conversation_id TEXT,
+    deadline_check TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_processed_emails_conversation
     ON processed_emails (conversation_id);
 """
+
+
+def demo_deadline_check(email: dict) -> str | None:
+    """Run the app's own deadline check on a notice's fictional text; None when it has none."""
+    from backend.services.deadline_check import Source, check_deadline
+
+    original = email.get("original")
+    if not original:
+        return None
+    sources = [Source("body", "text", original["body"]), Source("subject", "text", email["subject"])]
+    sources += [Source(name, "text", text) for name, text in original.get("attachment_texts", {}).items()]
+    received = date.fromisoformat(email["received_time"][:10])
+    return json.dumps(check_deadline(email["summary"], sources, received), ensure_ascii=False)
 
 
 def main() -> int:
@@ -62,8 +80,9 @@ def main() -> int:
                 """
                 INSERT INTO processed_emails (
                     message_uid, subject, sender_name, sender_email, received_time,
-                    has_attachments, attachment_names, summary, processed_at, conversation_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    has_attachments, attachment_names, summary, processed_at, conversation_id,
+                    deadline_check
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -71,6 +90,7 @@ def main() -> int:
                         e["received_time"], int(bool(e["attachment_names"])),
                         json.dumps(e["attachment_names"], ensure_ascii=False),
                         e["summary"], now, e.get("conversation_id"),
+                        demo_deadline_check(e),
                     )
                     for e in emails
                 ],

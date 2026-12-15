@@ -1,7 +1,7 @@
 // Unit check for dueOf() and the inbox sort orders in src/lib/notice.ts. No app, no network: `node frontend/test_notice.mjs`
 // (Node 23.6+ strips the TypeScript types).
 import assert from 'node:assert/strict';
-import { convertRoc, dueOf, laneOf, requiresAction, sortByDue, sortByNewest } from './src/lib/notice.ts';
+import { checkOf, convertRoc, dueOf, laneOf, requiresAction, sortByDue, sortByNewest } from './src/lib/notice.ts';
 
 const today = new Date(2026, 11, 11); // 2026-12-11
 const due = deadline => dueOf({ deadline, supersededBy: null, latestDeadline: null }, today)?.iso;
@@ -52,4 +52,11 @@ assert.equal(undated({ receivedTime: '2026-11-20 09:00:00+00:00' }), 'later');
 assert.equal(undated({ receivedTime: '' }), 'later');
 assert.equal(undated({ priority: 'Medium' }), 'later');
 assert.equal(undated({ requiredActions: 'No action required', requiredActionsEN: 'No action required' }), 'later');
-console.log('test_notice: 9 passed');
+// The check shown is the one of the date on the card; none for old emails or a replaced date.
+const checks = [{ date: '2026-12-15', status: 'verified', source: 'body', quote: '至12月15日止' }];
+const check = (over, iso = '2026-12-15') => checkOf({ deadlineCheck: checks, supersededBy: null, ...over }, { iso, days: 4, count: 1 });
+assert.equal(check()?.status, 'verified');
+assert.equal(check({}, '2026-12-20'), null);
+assert.equal(check({ deadlineCheck: [] }), null);
+assert.equal(check({ supersededBy: 11 }), null);
+console.log('test_notice: 10 passed');
