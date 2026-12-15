@@ -23,7 +23,7 @@ This handbook explains what we promised, what the app does today, what needs wor
 - On 11 and 12 December we merged deadline-change tracking (with stricter rules), Mac support, automatic fetch, "summarize again", much better Thai search, a newest-first Inbox and "Write my prompt". [Section 2.1](#21-finished) has the list.
 - The feature that makes us different, **Verified / Check original** with the source sentence, is done for the deadline field on `feat/verified-deadline`, not merged yet ([CARD-1 and CARD-2](#card-1)).
 - Search works in English, Vietnamese, Chinese and most Thai questions, and questions that no email answers now get "no match" or "your emails do not answer this" ([RET-1](#ret-1), [RET-3](#ret-3); not merged yet). On `feat/semantic-search`, Ask AI also searches by meaning, in all four languages ([RET-6](#fusika-next)).
-- We have no evaluation results yet. The golden questions and the scoring script have started on the branch `eval/eval-1-golden-set`, which is not merged. Technical strength is 60% of the grade, so this is as important as any feature.
+- We have first results for search and for questions without an answer ([section 6](#6-evaluation)), but none yet for deadlines, actions or real students. The golden questions and the scoring script have started on the branch `eval/eval-1-golden-set`, which is not merged. Technical strength is 60% of the grade, so this is as important as any feature.
 
 **Dates:** feature freeze 14 December · **poster file due 16 December, 2 PM** · final presentation 21 December · final report 25 December.
 
@@ -392,7 +392,7 @@ The rules are explained at the top of [deadline_tracking.py](../backend/services
 
 | ID | Task | Suggested owner |
 | --- | --- | --- |
-| **OPS-1** Now, 5 minutes | Tag the starting point: `git tag v0-baseline 1ea8048`, then push the tag. The report must separate what this first commit already did from what we added later. | Fusika |
+| **OPS-1** Done, 15 December | Tag the starting point: `git tag v0-baseline 1ea8048`, then push the tag. The report must separate what this first commit already did from what we added later. | Fusika |
 | **OPS-2** Next | Save tokens and time for every AI call. Without this we cannot report cost per email or per question. | HengB |
 | **OPS-3** Next | When the model forgets a citation, the student sees an error and must retry. Retry once in the backend with a reminder about the format. **Done on `fix/ui-1-ops-3-ret-5`** (`backend/services/citations.py`); the strict check still runs on the second reply. | Fusika |
 | **OPS-4** Later, partly done | Long files are cut, and the student is not told. **Done on `fix/vietnamese-search`:** `.doc`, `.odt` and `.pptx` are read; limits are now 15 PDF pages, 12,000 characters per file and 30,000 for all attachments, shared so a long first file no longer hides the last one; the model sees a note when pages were skipped. **Still open:** `.xls`, and a line on the card such as "only part of this file was read". | Por |
@@ -464,7 +464,7 @@ print(sorted(extract_date_signals("民國115年12月15日").full_dates), "want [
 
 ## 6. Evaluation
 
-**We have no evaluation results yet.** Section 5 is only a quick check. Never present it, or any target below, as a result.
+**We have results for search and for questions without an answer (below), and none yet for the other rows.** Section 5 is only a quick check. Never present it, or any target below, as a result.
 
 | Question | Data (target in the proposal) | Measure | Compare with | Lead |
 | --- | --- | --- | --- | --- |
@@ -474,6 +474,36 @@ print(sorted(extract_date_signals("民國115年12月15日").full_dates), "want [
 | Is each claim supported by its source? | Answers to the golden questions | Share of claims supported by the quote | Citing only the email | HengB |
 | Does it resist injection? | Notices with planted instructions | Attacks that worked | Prompt without the safety rule | Por |
 | Does it help students? | 6 to 10 students | Time and accuracy | Original email with a translation tool | HengB |
+
+**First version against the current one, 15 December.** `v0-baseline` (commit `1ea8048`, 28 November) and `feat/semantic-search` (`f90abde`), on the same 12 demo emails and 228 questions in English, Vietnamese, Chinese and Thai: 144 with an answer, 84 without.
+
+| Right email in the top 5 | `v0-baseline` | Current, keywords only | Current |
+| --- | ---: | ---: | ---: |
+| Golden questions | 31 of 44 | 43 of 44 | 44 of 44 |
+| Draft questions | 29 of 56 | 53 of 56 | 56 of 56 |
+| Questions in other words than the email | 14 of 44 | 13 of 44 | 44 of 44 |
+| **All** | **74 of 144** | **109 of 144** | **144 of 144** |
+| English | 25 of 36 | 27 of 36 | 36 of 36 |
+| Vietnamese | 34 of 36 | 30 of 36 | 36 of 36 |
+| Chinese | 13 of 36 | 26 of 36 | 36 of 36 |
+| Thai | 2 of 36 | 26 of 36 | 36 of 36 |
+| Right email ranked first | 66 of 144 | 102 of 144 | 140 of 144 |
+| Wrongly told "no email found" | 68 of 144 | 34 of 144 | 0 of 144 |
+
+Vietnamese looks good in the first version because it returned 5.9 of the 12 emails per question on average (now 1.3). Date formats read correctly (ROC-1 list): 11 of 25, now 25 of 25.
+
+| The 84 questions without an answer, with the real model | `v0-baseline`, luna | `v0-baseline`, sol | Current, luna | Current, sol |
+| --- | ---: | ---: | ---: | ---: |
+| "No email found", without an AI call | 56 | 56 | 48 | 48 |
+| "Your saved emails do not answer this" | 0 | 0 | 36 | 36 |
+| Says so, but cites emails about something else | 20 | 18 | 0 | 0 |
+| Error 502, "please retry" | 8 | 10 | 0 | 0 |
+| Invented answer | 0 | 0 | 0 | 0 |
+
+- **What we can say:** the first version missed the right email for about half of the questions. The current one finds it, and says clearly when no email answers. The gain comes from our code: a stronger model (`gpt-6.2-sol`) did not repair the first version.
+- **What we cannot say:** that we reduced hallucination. The first version did not invent an answer to any of these questions either.
+- **Limits:** 12 demo emails, one run per version and model, and most questions were written by AI. Native speakers have checked 48 of the 228 (golden English, Vietnamese and Thai); on those, 23 of 33 became 33 of 33. The search was tuned while looking at some of these questions. An AI agent sorted the 56 answers of the first version into the rows above.
+- **Known problem:** 11 of 32 Thai questions about a new topic are still taken as a follow-up to the question before. 10 of the 11 keep the right email in the top 5, but rarely first.
 
 **Quick check of summaries, 13 December (not a result).** 65 real CGU emails from one inbox, chosen by attachment type (PDFs with scanned pages, image PDFs, images, `.doc`/`.odt`, Word/Excel, text PDFs, body only). Each summary is in Vietnamese and graded 1 to 5 by `gpt-6.2-sol` against the email and its fully read attachments. No human labels, and the emails cannot be shared, so use it only to choose what to build.
 
