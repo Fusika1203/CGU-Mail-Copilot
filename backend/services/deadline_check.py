@@ -69,10 +69,33 @@ def received_date(email_context: str) -> date | None:
     return date.fromisoformat(match.group(1)) if match else None
 
 
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+_TO = r"\s*(?:-|–|—|~|～|至|to|and|、)\s*"
+# "Mar 18-21, 2027", "18-21 March 2027", "12月22~26日", "2027/04/22–24"
+_RANGES = [
+    (re.compile(rf"\b({_MONTH})\s+(\d{{1,2}}){_TO}(\d{{1,2}})(?!\d|:)(,?\s+\d{{4}}\b)?", re.IGNORECASE),
+     lambda m: f"{m[1]} {m[2]}{m[4] or ''} to {m[1]} {m[3]}{m[4] or ''}", (2, 3)),
+    (re.compile(rf"(?<![\d:/.-])(\d{{1,2}}){_TO}(\d{{1,2}})\s+({_MONTH})(\s+\d{{4}}\b)?", re.IGNORECASE),
+     lambda m: f"{m[1]} {m[3]}{m[4] or ''} to {m[2]} {m[3]}{m[4] or ''}", (1, 2)),
+    (re.compile(rf"(?<!\d)((?:\d{{2,4}}年)?\d{{1,2}}月)(\d{{1,2}})日?{_TO}(\d{{1,2}})日"),
+     lambda m: f"{m[1]}{m[2]}日 {m[1]}{m[3]}日", (2, 3)),
+    (re.compile(rf"(?<![\d/])((?:\d{{4}}/)?\d{{1,2}}/)(\d{{1,2}}){_TO}(\d{{1,2}})(?![\d/:.月年時點])"),
+     lambda m: f"{m[1]}{m[2]} {m[1]}{m[3]}", (2, 3)),
+]
+
+
+def _write_out_ranges(text: str) -> str:
+    """"Mar 18-21, 2027" says two dates; the date reader needs both in full."""
+    for pattern, full, (first, last) in _RANGES:
+        text = pattern.sub(lambda m: full(m) if int(m[first]) < int(m[last]) <= 31 else m[0], text)
+    return text
+
+
 def _readable_dates(text: str) -> str:
     """Write dates the way the date reader expects them in a Taiwanese notice."""
     # "115 年 12 月 15 日", also when a PDF breaks the line inside the date.
     text = re.sub(r"(?<=\d)\s+(?=[年月日])|(?<=[年月])\s+(?=\d)", "", text)
+    text = _write_out_ranges(text)
 
     # 12/10 is 10 December here. The search reads it as 12 October, as Vietnamese students write it.
     def month_first(match: re.Match) -> str:

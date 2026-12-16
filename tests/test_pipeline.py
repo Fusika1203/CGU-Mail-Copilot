@@ -90,6 +90,25 @@ def _save_pdf(path: Path, pages) -> Path:
     return path
 
 
+# ── Saving attachments ───────────────────────────────────────────────────────
+
+def test_a_long_attachment_name_is_cut_to_fit_a_windows_path():
+    folder = Path("C:/") / ("f" * 180)
+    name = "Leaving procedures for graduate students 離校手續 " * 4 + "(Deadline February 03, 2027).pdf"
+    path = ep.attachment_path(folder, name, 1)
+    assert len(str(path)) <= ep.MAX_PATH_CHARS and path.suffix == ".pdf" and path.name.startswith("Leaving procedures")
+    assert ep.attachment_path(folder, "form 1.docx", 1) == folder / "form 1.docx"
+
+
+def test_two_attachments_with_the_same_start_keep_their_own_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        first, second = "n" * 300 + "1.pdf", "n" * 300 + "2.pdf"
+        saved = ep.attachment_path(Path(tmp), first, 1)
+        saved.write_bytes(b"first")
+        other = ep.attachment_path(Path(tmp), second, 2)
+        assert other != saved and not other.exists() and len(str(other)) < 260
+
+
 # ── PDF pages ────────────────────────────────────────────────────────────────
 
 @_with_fake_vision

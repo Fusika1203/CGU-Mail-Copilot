@@ -45,6 +45,16 @@ def test_ways_to_write_the_date():
         assert _status("2026-12-15", text) == "verified", text
 
 
+def test_both_ends_of_a_range_are_found():
+    for text in ["Dec 22-26, 2026", "December 22 to 26, 2026", "22-26 December 2026", "22–26 Dec 2026", "115年12月22日至26日",
+                 "12月22~26日", "12/22-26", "2026/12/22–26"]:
+        assert [entry["status"] for entry in _check("2026-12-22 to 2026-12-26", text)] == ["verified"] * 2, text
+    assert _check("2026-12-26", "Join us Dec 22-26, 2026, in Taipei")[0]["quote"] == "Join us Dec 22-26, 2026, in Taipei"
+    for text in ["Dec 22-26, 2025", "12/22 10-26", "12/22 - 26:00", "Dec 22, 26 seats", "第22-26頁，12月公告"]:
+        assert _status("2026-12-26", text) == "not_found", text
+    assert _status("2026-12-17", "12/10至17時") == "not_found"
+
+
 def test_a_wrong_date_is_not_verified():
     assert _status("2026-12-16", "申請至115年12月15日止") == "not_found"
     assert _status("2025-12-15", "申請至115年12月15日止") == "not_found"  # wrong ROC year
