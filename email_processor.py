@@ -76,6 +76,21 @@ def build_email_folder_name(item) -> str:
     return folder_name[:150]
 
 
+# Windows and Outlook refuse a path of 260 characters or more. Some room is left for an index.
+MAX_PATH_CHARS = 240
+
+
+def attachment_path(folder: Path, filename: str, index: int) -> Path:
+    """Where to save one attachment: a long name is cut, because CGU file names can pass 100 characters."""
+    path = folder / safe_filename(filename)
+    room = max(20, MAX_PATH_CHARS - len(str(folder)) - 1 - len(path.suffix))
+    if len(path.stem) > room:
+        path = folder / f"{path.stem[:room].rstrip(' .')}{path.suffix}"
+    if path.exists():
+        path = folder / f"{path.stem}_{index}{path.suffix}"
+    return path
+
+
 def save_attachments(item) -> list[Path]:
     """Save all attachments from one Outlook email to a local folder."""
     attachments = getattr(item, "Attachments", None)
@@ -90,12 +105,7 @@ def save_attachments(item) -> list[Path]:
 
     for index in range(1, attachments.Count + 1):
         attachment = attachments.Item(index)
-        filename = safe_filename(attachment.FileName)
-        save_path = email_folder / filename
-
-        if save_path.exists():
-            save_path = email_folder / f"{save_path.stem}_{index}{save_path.suffix}"
-
+        save_path = attachment_path(email_folder, attachment.FileName, index)
         attachment.SaveAsFile(str(save_path))
         saved_paths.append(save_path)
 

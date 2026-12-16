@@ -109,7 +109,8 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
             emit("done", f"Fetch stopped: could not access {source}.", 100)
             return
 
-        emit("log", f"Found {len(all_items)} mail item(s) in scan window.")
+        newest = max((str(getattr(i, "ReceivedTime", "") or "")[:16] for i in all_items), default="")
+        emit("log", f"Found {len(all_items)} mail item(s) in scan window, the newest from {newest or 'an unknown time'}.")
 
         if req.cgu_only:
             items = [i for i in all_items if _is_cgu_email(i)]
@@ -169,11 +170,14 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
             to_process.append((item, uid))
 
         if not to_process:
-            emit("done", f"Nothing new to process. ({skipped} email(s) already in database.)", 100)
+            # When Outlook has only just started, it still shows the mailbox of its last run.
+            hint = f" The newest email in {source} is from {newest}. If that looks old, let {source} finish syncing and fetch again." if newest else ""
+            emit("done", f"Nothing new to process. ({skipped} email(s) already in database.){hint}", 100)
             return
 
         emit("log", f"Processing {len(to_process)} new email(s)...")
 
+        saved = 0
         for idx, (item, uid) in enumerate(to_process, start=1):
             subject = clean_text(getattr(item, "Subject", ""))[:80]
             progress = int((idx - 1) / len(to_process) * 88)
@@ -184,11 +188,14 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
                     emit("error", f"Empty summary for '{subject}' (LLM returned no content)")
                     continue
                 save_summary_record(item, uid, summary, deadline_check)
+                saved += 1
                 emit("success", f"Saved: {subject}", int(idx / len(to_process) * 90))
             except Exception as exc:
                 emit("error", f"Failed on '{subject}': {exc}")
 
-        emit("done", f"Complete. Processed {len(to_process)} email(s), skipped {skipped}.", 100)
+        failed = len(to_process) - saved
+        problem = f" {failed} failed and will be tried again by the next fetch." if failed else ""
+        emit("done", f"Complete. Saved {saved} email(s), skipped {skipped}.{problem}", 100)
 
     except Exception as exc:
         emit("error", f"Unexpected error: {exc}")

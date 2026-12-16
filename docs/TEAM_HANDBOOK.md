@@ -256,7 +256,13 @@ This is the main promise of our proposal. Start with the **deadline** field only
   2. No quote from the model and no change to the summary format. Plain code finds the date itself, so there is no invented quote to catch and no extra quota.
   3. An email saved earlier shows **no badge**, not Check original. Otherwise every old card would carry a warning that says nothing about its date.
 - **What it does not prove:** Verified means that the date is written in the email, not that it is the right deadline. The student reads the sentence to judge that. Say it this way on the poster.
-- **Tested:** 13 tests, the five demo notices, and a count on 14 real attachments: of 14 dates that the summary said came from a file, 12 were found. The other two were a date the model had worked out itself and an old news date; neither was the deadline shown on a card. With the real model, five made-up emails gave the expected badge: ROC date, `12/24` and a date only in an `.xlsx` were Verified; a date only in a poster and "within a week" were Check original. **Not tested:** a live fetch from Outlook.
+- **Tested:** 13 tests, the five demo notices, and a count on 14 real attachments: of 14 dates that the summary said came from a file, 12 were found. The other two were a date the model had worked out itself and an old news date; neither was the deadline shown on a card. With the real model, five made-up emails gave the expected badge: ROC date, `12/24` and a date only in an `.xlsx` were Verified; a date only in a poster and "within a week" were Check original. A live fetch from Outlook was tested on 16 December, see below.
+
+- **Live test on `main`, 16 December.** A copy of a real inbox (736 emails) with Outlook, real models and the code of `d0272ab`: 11 new emails with PDF, poster and plain text notices were summarized and checked, and Ask AI, the Digest and "summarize again" worked on them. It found three problems, fixed on `fix/live-fetch`:
+  1. An attachment with a long name could not be saved, because Windows paths end at 260 characters. The whole email then failed in every fetch. On a computer with a longer folder path, this happens more often.
+  2. The end of a range such as "Mar 18-21, 2027" was reported as Check original.
+  3. The last line of a fetch counted failed emails as processed.
+- **Known:** when Outlook was closed, the first fetch starts it and may see the mailbox of its last run. The message now gives the date of the newest email. Open Outlook a minute before the demo.
 
 <a id="fusika-next"></a>
 #### Next and later
