@@ -41,6 +41,10 @@ def db_connection(path: Path | None = None):
 CGU_BASE_URL = os.getenv("CGU_BASE_URL", "https://air.cgu.edu.tw/mercuryapi/v1")
 
 
+# Shown instead of a connection error when the AI was asked for before a key was saved.
+NO_KEY_MESSAGE = "No CGU AIR key yet. Add your key in Settings > Connection, then try again."
+
+
 def cgu_api_key() -> str:
     """The CGU AIR key, read on every call so a key saved in Settings works without a restart."""
     return os.getenv("CGU_API_KEY", "")

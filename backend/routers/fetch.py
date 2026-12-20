@@ -13,7 +13,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from backend.deps import cgu_api_key
+from backend.deps import NO_KEY_MESSAGE, cgu_api_key
 from backend.schemas import FetchRequest
 from backend.services.settings_store import load_settings
 
@@ -65,6 +65,13 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
 
     def emit(type_: str, message: str, progress: int | None = None) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, {"type": type_, "message": message, "progress": progress})
+
+    if not cgu_api_key():
+        # Every summary would fail with a connection error that does not say why.
+        emit("error", NO_KEY_MESSAGE)
+        emit("done", "Fetch stopped: add your CGU AIR key first.", 100)
+        loop.call_soon_threadsafe(queue.put_nowait, None)
+        return
 
     if on_windows:
         import pythoncom
@@ -218,7 +225,7 @@ def resummarize_email(message_uid: str) -> tuple[str, str | None]:
     Holds the fetch lock, so it never runs alongside a fetch. Returns the new summary and its deadline check.
     """
     if not cgu_api_key():
-        raise HTTPException(status_code=503, detail="No CGU AIR key yet. Add it in Settings > Connection.")
+        raise HTTPException(status_code=503, detail=NO_KEY_MESSAGE)
     if not _FETCH_LOCK.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="A fetch is running. Try again when it finishes.")
     on_windows = sys.platform == "win32"
