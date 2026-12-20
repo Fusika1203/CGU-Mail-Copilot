@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, memo } from 'react';
+import { useState, useEffect, useCallback, memo } from 'react';
 import type { Tab, Filters, Email, Priority, EmailType, Attachment } from './types';
 import AppNav from './components/AppNav';
 import WelcomeDialog from './components/WelcomeDialog';
@@ -107,20 +107,12 @@ export default function App() {
     });
   }, []);
 
-  // Tracks whether this component is still mounted, so a fetch that resolves after
-  // unmount (or a superseded call) doesn't set state on a gone component.
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
-
   const loadEmails = useCallback(async () => {
     try {
       const res = await fetch('/api/emails');
       if (!res.ok) return;
       const data = await res.json();
-      if (mountedRef.current) setEmails(Array.isArray(data) ? data.map(toEmail) : []);
+      setEmails(Array.isArray(data) ? data.map(toEmail) : []);
     } catch {
       // backend not running — leave emails empty
     }
@@ -142,11 +134,10 @@ export default function App() {
       const res = await fetch('/api/settings');
       if (!res.ok) throw new Error(await readError(res));
       const data: SettingsEnvelope = await res.json();
-      if (mountedRef.current) { setSettingsEnv(data); setSettingsError(null); }
+      setSettingsEnv(data);
+      setSettingsError(null);
     } catch (e) {
-      if (mountedRef.current) {
-        setSettingsError(e instanceof TypeError ? 'The backend did not respond.' : e instanceof Error ? e.message : 'Unknown error.');
-      }
+      setSettingsError(e instanceof TypeError ? 'The backend did not respond.' : e instanceof Error ? e.message : 'Unknown error.');
     }
   }, []);
 
@@ -161,7 +152,7 @@ export default function App() {
     });
     if (!res.ok) throw new Error(await readError(res));
     const data: SettingsEnvelope = await res.json();
-    if (mountedRef.current) setSettingsEnv(data);
+    setSettingsEnv(data);
   }, []);
 
   const openSettings = useCallback(() => {

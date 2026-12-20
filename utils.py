@@ -101,11 +101,6 @@ def safe_filename(filename: str) -> str:
     return filename
 
 
-def contains_chinese(text: str) -> bool:
-    """Detect whether the text likely contains Chinese characters."""
-    return bool(re.search(r"[一-鿿]", text))
-
-
 def get_attachment_names(item) -> list[str]:
     """Return attachment file names from an Outlook mail item."""
     attachments = getattr(item, "Attachments", None)

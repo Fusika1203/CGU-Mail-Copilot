@@ -148,11 +148,6 @@ export const RANGE_OPTIONS: { api: DigestRangeApi; label: string }[] = [
   { api: 'All', label: 'All saved emails' },
 ];
 
-/** Reverse-look up a page's display label for an API value; falls back to `fallback`. */
-export function labelFor(map: Record<string, string>, apiValue: string, fallback: string): string {
-  return Object.keys(map).find(label => map[label] === apiValue) ?? fallback;
-}
-
 export function sameSettings(a: AppSettings | null | undefined, b: AppSettings | null | undefined): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
