@@ -722,6 +722,18 @@ def test_endpoint_timeout_is_504_without_raw_error():
         assert "secret" not in str(exc.detail)
 
 
+def test_without_a_key_the_answer_says_where_to_add_it():
+    original = chat_mod.cgu_api_key
+    chat_mod.cgu_api_key = lambda: ""
+    try:
+        _run_endpoint("error", _request())
+        raise AssertionError("expected HTTPException")
+    except HTTPException as exc:
+        assert exc.status_code == 503 and "Settings > Connection" in exc.detail
+    finally:
+        chat_mod.cgu_api_key = original
+
+
 def test_endpoint_api_error_is_502_without_raw_error():
     try:
         _run_endpoint("error", _request())

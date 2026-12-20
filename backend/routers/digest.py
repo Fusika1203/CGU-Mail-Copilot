@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, HTTPException
 
-from backend.deps import DB_PATH, db_connection, db_rows_to_summaries, get_llm_client
+from backend.deps import DB_PATH, NO_KEY_MESSAGE, cgu_api_key, db_connection, db_rows_to_summaries, get_llm_client
 from backend.schemas import DigestRequest, DigestResponse
 from backend.services.citations import cited_ids, complete_with_citations
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
@@ -321,7 +321,9 @@ def generate_digest(req: DigestRequest):
 
     try:
         client = get_llm_client()
-    except Exception:
+    except Exception as exc:
+        if not cgu_api_key():
+            raise HTTPException(status_code=503, detail=NO_KEY_MESSAGE) from exc
         logger.exception("Failed to construct CGU AIR client")
         raise HTTPException(
             status_code=502,
@@ -341,6 +343,8 @@ def generate_digest(req: DigestRequest):
     try:
         content = complete_with_citations(call, prompt, set(ids))
     except Exception as exc:
+        if not cgu_api_key():
+            raise HTTPException(status_code=503, detail=NO_KEY_MESSAGE) from exc
         logger.exception("CGU AIR digest call failed")
         name = type(exc).__name__.lower()
         if "timeout" in name:
