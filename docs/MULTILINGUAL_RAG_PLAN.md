@@ -12,7 +12,7 @@ Course rubric: novelty 15%, technical strength 60% (soundness, completeness, dep
 
 ## 1. Diagnosis of the current retriever
 
-A read-only smoke test asked the same 6 questions (dorm deadline, scholarship, residence permit, health check, tuition, thesis deadline) in each language against a private development inbox of about 600 summarized emails, with `top_k=10` and no LLM calls (`python scripts/probe_4lang.py .`).
+A read-only smoke test asked the same 6 questions (dorm deadline, scholarship, residence permit, health check, tuition, thesis deadline) in each language against a private development inbox of about 600 summarized emails, with `top_k=10` and no LLM calls (`scripts/probe_4lang.py`, since removed; `eval/run_retrieval.py` replaces it).
 
 | Question language | Results returned (/60) | Overlap with the English results (/60) | Treated as follow-up (/6) |
 | --- | ---: | ---: | ---: |

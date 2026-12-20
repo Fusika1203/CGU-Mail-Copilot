@@ -10,14 +10,13 @@ from pathlib import Path
 import fitz  # PyMuPDF
 import openpyxl
 from docx import Document
-from openai import OpenAI
 
 from backend.services.language_check import fix_language_slips
 from backend.services.llm_calls import create_chat_completion, is_transient_api_error
 from backend.services.model_routing import model_for
 from backend.services.prompts import build_summary_prompt, stamp_summary_language
 from backend.services.settings_store import load_settings
-from utils import clean_text, create_cgu_client, fold_compat_cjk, load_env_file, get_latest_inbox_mail_items, print_email_menu, safe_filename
+from utils import clean_text, create_cgu_client, fold_compat_cjk, load_env_file, safe_filename
 
 
 # .env is the single source of truth: without overriding, a CGU_* value already present in
@@ -42,7 +41,6 @@ def set_api_key(api_key: str) -> None:
 PROJECT_DIR = Path(__file__).resolve().parent
 ATTACHMENT_DIR = PROJECT_DIR / "data" / "attachments"
 RENDERED_PAGE_DIR = PROJECT_DIR / "data" / "rendered_pages"
-OUTPUT_DIR = PROJECT_DIR / "data" / "outputs"
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 
@@ -752,67 +750,3 @@ def _ask_for_language_fix(prompt: str, model: str) -> str:
     except Exception as error:  # the summary is still usable without the fix
         print(f"[summarize] Language fix skipped: {type(error).__name__}")
         return ""
-
-
-def save_summary_to_markdown(item, summary: str) -> Path:
-    """Save the final summary to a local Markdown file."""
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    subject = clean_text(getattr(item, "Subject", ""), max_length=80)
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    filename = safe_filename(f"{timestamp}_{subject}.md")
-
-    output_path = OUTPUT_DIR / filename
-    output_path.write_text(summary, encoding="utf-8")
-
-    return output_path
-
-
-def main() -> None:
-    """Select one email, process its attachments, and generate a final summary."""
-    print("=== CGU Mail Copilot: Step 5 ===")
-    print(f"Run time: {datetime.now().isoformat(timespec='seconds')}")
-    print(f"Summary model: {model_for('summary')}")
-    print(f"Vision model: {model_for('vision')}")
-
-    mail_items = get_latest_inbox_mail_items(limit=10)
-
-    if not mail_items:
-        print("No Outlook mail items were found.")
-        return
-
-    print_email_menu(mail_items)
-
-    selected = input("Select one email number to summarize with attachments, or press Enter for email 1: ").strip()
-
-    if not selected:
-        selected_index = 1
-    else:
-        selected_index = int(selected)
-
-    if selected_index < 1 or selected_index > len(mail_items):
-        raise ValueError(f"Invalid selection: {selected_index}")
-
-    selected_item = mail_items[selected_index - 1]
-
-    print("\n=== Reading email body ===")
-    email_context = build_email_metadata_and_body(selected_item)
-    print(f"Email context length: {len(email_context):,} characters.")
-
-    print("\n=== Saving attachments ===")
-    saved_paths = save_attachments(selected_item)
-    print(f"Saved {len(saved_paths)} attachment(s).")
-    attachment_context = build_attachment_context(saved_paths)
-
-    print("\n=== Calling CGU AIR API for final summary ===")
-    final_summary = summarize_email_and_attachments(email_context, attachment_context)
-
-    print("\n=== Final email summary ===")
-    print(final_summary)
-
-    output_path = save_summary_to_markdown(selected_item, final_summary)
-    print(f"\nSummary saved to: {output_path}")
-
-
-if __name__ == "__main__":
-    main()

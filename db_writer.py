@@ -9,7 +9,7 @@ from pathlib import Path
 
 from backend.deps import ensure_deadline_check_column
 from backend.services.deadline_check import check_summary
-from utils import clean_text, get_attachment_names, get_latest_inbox_mail_items, print_email_menu
+from utils import clean_text, get_attachment_names
 
 from email_processor import (
     build_attachment_context,
@@ -291,86 +291,3 @@ def summarize_and_check(item) -> tuple[str, str | None]:
     final_summary = summarize_email_and_attachments(email_context, attachment_context)
 
     return final_summary, check_summary(final_summary, email_context, attachment_context)
-
-
-def print_database_stats() -> None:
-    """Print a short summary of the local email summary database."""
-    with db_connection() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM processed_emails").fetchone()[0]
-
-        latest_rows = conn.execute(
-            """
-            SELECT subject, processed_at
-            FROM processed_emails
-            ORDER BY processed_at DESC
-            LIMIT 5
-            """
-        ).fetchall()
-
-    print("\n=== Local database stats ===")
-    print(f"Database path: {DB_PATH}")
-    print(f"Processed email count: {total}")
-
-    if latest_rows:
-        print("\nLatest saved summaries:")
-        for subject, processed_at in latest_rows:
-            print(f"- {processed_at} | {subject}")
-
-
-def main() -> None:
-    """Select one email, summarize it if needed, and save the result into SQLite."""
-    print("=== CGU Mail Copilot: Step 6 ===")
-    print(f"Run time: {datetime.now().isoformat(timespec='seconds')}")
-
-    init_database()
-    print_database_stats()
-
-    mail_items = get_latest_inbox_mail_items(limit=10)
-
-    if not mail_items:
-        print("No Outlook mail items were found.")
-        return
-
-    print_email_menu(mail_items)
-
-    selected = input("Select one email number to save into SQLite, or press Enter for email 1: ").strip()
-
-    if not selected:
-        selected_index = 1
-    else:
-        selected_index = int(selected)
-
-    if selected_index < 1 or selected_index > len(mail_items):
-        raise ValueError(f"Invalid selection: {selected_index}")
-
-    selected_item = mail_items[selected_index - 1]
-    message_uid = get_message_uid(selected_item)
-
-    if not message_uid:
-        raise ValueError("Could not identify this Outlook email. Message UID is empty.")
-
-    existing_record = get_existing_summary(message_uid)
-
-    if existing_record:
-        print("\n=== Email already processed ===")
-        print("This email is already saved in the local database.")
-        print(f"Processed at: {existing_record['processed_at']}")
-        print("\n=== Existing summary ===")
-        print(existing_record["summary"])
-        return
-
-    final_summary, deadline_check = summarize_and_check(selected_item)
-
-    print("\n=== Final email summary ===")
-    print(final_summary)
-
-    save_summary_record(selected_item, message_uid, final_summary, deadline_check)
-
-    print("\n=== Saved to SQLite ===")
-    print(f"Database path: {DB_PATH}")
-
-    print_database_stats()
-
-
-if __name__ == "__main__":
-    main()
