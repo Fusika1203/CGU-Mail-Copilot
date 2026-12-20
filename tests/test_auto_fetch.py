@@ -60,6 +60,17 @@ def test_the_last_message_counts_failed_emails_and_dates_the_mailbox():
     assert second.startswith("Nothing new to process.") and "newest email in Outlook is from 2026-12-11 08:00" in second
 
 
+def test_fetch_without_a_key_stops_before_reading_mail():
+    original = (fetch_mod.cgu_api_key, fetch_mod._mail_source)
+    fetch_mod.cgu_api_key = lambda: ""
+    fetch_mod._mail_source = lambda: (_ for _ in ()).throw(AssertionError("mail must not be read"))
+    try:
+        result, errors = asyncio.run(fetch_mod._run_fetch(FetchRequest()))
+    finally:
+        fetch_mod.cgu_api_key, fetch_mod._mail_source = original
+    assert result == "Fetch stopped: add your CGU AIR key first." and errors == 1
+
+
 def _run_loop(settings: FetchSettings, seconds: float) -> list[FetchRequest]:
     """Run auto_fetch_loop for `seconds` real seconds with a 10 ms check and a 1200x clock."""
     calls: list[FetchRequest] = []
