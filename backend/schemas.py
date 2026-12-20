@@ -16,31 +16,6 @@ VALID_EMAIL_TYPES = {
 }
 
 
-class EmailSummary(BaseModel):
-    id: int
-    message_uid: str
-    subject: str
-    sender_name: str
-    sender_email: str
-    received_time: str
-    has_attachments: bool
-    attachment_names: list[str]
-    summary: str
-    processed_at: str
-    # parsed fields (derived from summary text)
-    priority: str
-    email_type: str
-    subject_en: str = ''
-    summary_language: str = 'English'
-    one_sentence_summary: str = ''
-    detailed_summary: str = ''
-    deadline: str
-    required_actions: str
-    required_actions_en: str = ''
-    suggested_next_step: str
-    suggested_next_step_en: str = ''
-
-
 class EmailPatchRequest(BaseModel):
     """Manual re-classification of an email's priority and/or type."""
     priority: Optional[str] = None
@@ -151,9 +126,3 @@ class FetchRequest(BaseModel):
     scan_limit: int = Field(default=20, ge=1, le=100)
     max_to_process: int = Field(default=10, ge=1, le=50)
     cgu_only: bool = False
-
-
-class FetchLogEvent(BaseModel):
-    type: str          # "info" | "success" | "error" | "done"
-    message: str
-    progress: Optional[int] = None   # 0–100

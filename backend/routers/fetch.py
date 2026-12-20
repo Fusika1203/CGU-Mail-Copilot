@@ -13,7 +13,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from backend.deps import NO_KEY_MESSAGE, PROJECT_DIR, cgu_api_key
+from backend.deps import NO_KEY_MESSAGE, cgu_api_key
 from backend.schemas import FetchRequest
 from backend.services.settings_store import load_settings
 
@@ -59,7 +59,7 @@ def _sync_fetch(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyn
 def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "asyncio.Queue[dict | None]"):
     """
     Runs in a dedicated thread (with COM initialized on Windows).
-    Emits FetchLogEvent dicts into the async queue; puts None as the sentinel when done.
+    Emits {type, message, progress} dicts into the async queue; puts None as the sentinel when done.
     """
     on_windows = sys.platform == "win32"
 
@@ -78,11 +78,6 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
 
         pythoncom.CoInitialize()
     try:
-        # Make project root importable (email_processor/db_writer/utils live there)
-        root = str(PROJECT_DIR)
-        if root not in sys.path:
-            sys.path.insert(0, root)
-
         from db_writer import (
             backfill_conversation_id,
             build_duplicate_key,
@@ -97,8 +92,6 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
         from utils import clean_text, get_attachment_names
 
         source, get_mail_items = _mail_source()
-
-        import email_processor
 
         # Which models this run uses (Settings > Connection > AI models).
         from backend.services.model_routing import model_for
@@ -241,9 +234,6 @@ def resummarize_email(message_uid: str) -> tuple[str, str | None]:
 
         pythoncom.CoInitialize()
     try:
-        root = str(PROJECT_DIR)
-        if root not in sys.path:
-            sys.path.insert(0, root)
         from db_writer import get_message_uid, summarize_and_check
 
         source, get_mail_items = _mail_source()

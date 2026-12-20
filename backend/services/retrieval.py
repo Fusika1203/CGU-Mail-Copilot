@@ -258,7 +258,6 @@ FIELD_WEIGHTS: dict[str, float] = {
 # deadline). The others (detailed summary, next step, attachments, sender) mention much in passing.
 HEADLINE_WEIGHT = 4.0
 
-STRONG_FIELDS = set(FIELD_WEIGHTS)
 TOKEN_RE = re.compile(r"[\w\u4e00-\u9fff]+", re.UNICODE)
 # Scripts written without spaces (Chinese, Thai): phrases match as substrings.
 CJK_RE = re.compile(r"[\u4e00-\u9fff\u0e00-\u0e7f]")
@@ -289,9 +288,7 @@ class QueryFeatures:
     normalized: str
     folded: str
     original_terms: frozenset[str]
-    expanded_terms: frozenset[str]
     original_phrases: frozenset[str]
-    expanded_phrases: frozenset[str]
     active_concepts: tuple[tuple[str, ...], ...]
     active_concept_indices: tuple[int, ...]
     dates: DateSignals
@@ -802,7 +799,6 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
         # "this week" is now a date range; its words would only add noise as terms.
         original_terms -= _tokenize(phrase)
     original_phrases: set[str] = set()
-    expanded_phrases: set[str] = set()
     active_concepts: list[tuple[str, ...]] = []
     active_concept_indices: list[int] = []
 
@@ -824,7 +820,6 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
             active_concepts.append(group)
             active_concept_indices.append(concept_index)
             original_phrases.update(matched)
-            expanded_phrases.update(set(group) - matched)
 
     weak_terms: set[str] = set()
     single_syllables: set[str] = set()
@@ -843,10 +838,6 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
         original_terms = {term for term in original_terms if not HAN_RE.search(term)}
         content_words = len(original_terms) + len(runs) + len(active_concepts)
 
-    expanded_terms: set[str] = set()
-    for phrase in expanded_phrases:
-        expanded_terms.update(_tokenize(phrase))
-    expanded_terms.difference_update(original_terms)
     explicit_dates = extract_date_signals(query)
     if explicit_dates.month_days:
         # The date is its own signal. Its words ("December", "15", "2026") would only
@@ -869,9 +860,7 @@ def build_query_features(query: str, today: date | None = None) -> QueryFeatures
         normalized=normalized,
         folded=folded,
         original_terms=frozenset(original_terms),
-        expanded_terms=frozenset(expanded_terms),
         original_phrases=frozenset(normalize_text(p) for p in original_phrases),
-        expanded_phrases=frozenset(normalize_text(p) for p in expanded_phrases),
         active_concepts=tuple(active_concepts),
         active_concept_indices=tuple(active_concept_indices),
         dates=DateSignals(
@@ -1062,7 +1051,6 @@ def _score_document(
     matched_date = False
     deadline_on_date = False
     exact_matches = 0
-    strong_match = False
 
     for field_name, field in document.fields.items():
         if not field.raw:
@@ -1076,7 +1064,6 @@ def _score_document(
                 matched_fields.add(field_name)
                 core_signals.add(f"query:{features.normalized}")
                 exact_matches += 1
-                strong_match = strong_match or field_name in STRONG_FIELDS
 
         for phrase in features.original_phrases:
             if _phrase_in_text(phrase, field.normalized, field.folded):
@@ -1086,7 +1073,6 @@ def _score_document(
                 core_signals.add(f"phrase:{phrase}")
                 matched_original_phrases.add(phrase)
                 exact_matches += 1
-                strong_match = strong_match or field_name in STRONG_FIELDS
 
         # Count each detected concept at most once per field. Counting every
         # synonym independently would let a generic concept such as "campus"
@@ -1104,7 +1090,6 @@ def _score_document(
                 # in passing to count.
                 if weight >= HEADLINE_WEIGHT:
                     matched_original_phrases.update(features.original_phrases & _group_forms(group))
-                strong_match = strong_match or field_name in STRONG_FIELDS
 
         for term in features.original_terms:
             if _term_present(term, field):
@@ -1113,7 +1098,6 @@ def _score_document(
                 matched_fields.add(field_name)
                 core_signals.add(f"term:{term}")
                 matched_original_terms.add(term)
-                strong_match = strong_match or field_name in STRONG_FIELDS
 
         for term in features.weak_terms:
             if _term_present(term, field):
@@ -1130,7 +1114,6 @@ def _score_document(
             matched_date = True
             deadline_on_date = deadline_on_date or field_name == "deadline"
             exact_matches += len(full_date_matches)
-            strong_match = strong_match or field_name in STRONG_FIELDS
         elif month_day_matches:
             score += weight * 0.9 * len(month_day_matches)
             for value in month_day_matches:
@@ -1140,7 +1123,6 @@ def _score_document(
             matched_date = True
             deadline_on_date = deadline_on_date or field_name == "deadline"
             exact_matches += len(month_day_matches)
-            strong_match = strong_match or field_name in STRONG_FIELDS
 
     if not matched_terms:
         return None
@@ -1161,8 +1143,6 @@ def _score_document(
     if score < MIN_RELEVANCE_SCORE:
         return None
     if (features.dates.full_dates or features.dates.month_days) and not matched_date:
-        return None
-    if not strong_match and len(core_signals) < 2:
         return None
     query_signal_count = (
         len(features.original_terms)
@@ -1242,7 +1222,7 @@ def retrieve_emails(
     ))
     pool_size = max(50, min(200, top_k * 20))
     possible_documents = [document for _, document in coarse_candidates[:pool_size]]
-    all_terms = set(features.original_terms) | set(features.expanded_terms) | set(features.weak_terms)
+    all_terms = features.original_terms | features.weak_terms
 
     def rarity(frequency: int) -> float:
         return math.log((len(documents) + 1) / (frequency + 1)) + 1.0

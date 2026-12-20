@@ -4,12 +4,6 @@ import type { DeadlineCheck, Email, EmailType, Priority } from '../types';
 
 export const PRIORITIES: Priority[] = ['High', 'Medium', 'Low'];
 
-export const PRIORITY_META: Record<Priority, { label: string; hint: string }> = {
-  High:   { label: 'High',   hint: 'Act on this soon' },
-  Medium: { label: 'Medium', hint: 'Worth a look this week' },
-  Low:    { label: 'Low',    hint: 'For reference' },
-};
-
 export type TypeGroup = 'academic' | 'money' | 'admin' | 'career' | 'other';
 
 export const TYPE_META: Record<EmailType, { label: string; group: TypeGroup }> = {
@@ -153,22 +147,9 @@ export function receivedLabel(ts: string): string {
   return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export function receivedIso(ts: string): string {
-  const d = new Date(ts.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1'));
-  if (isNaN(d.getTime())) return ts.slice(0, 16);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
 // ── Lanes ─────────────────────────────────────────────────────────────────────
 
 export type LaneId = 'week' | 'missed' | 'later' | 'done';
-
-export const LANES: { id: LaneId; title: string; empty: string }[] = [
-  { id: 'week',    title: 'This week', empty: 'Nothing to start this week.' },
-  { id: 'missed',  title: 'Missed',    empty: 'No missed deadlines.' },
-  { id: 'later',   title: 'Later',     empty: 'Nothing later or undated.' },
-  { id: 'done',    title: 'Done',      empty: 'Emails you mark done appear here.' },
-];
 
 /** Days before a deadline an email joins "This week": High-priority steps (letters,
  *  documents) take longer to gather, so they surface three weeks ahead. */
@@ -246,7 +227,3 @@ export const LANGUAGE_OPTIONS: { label: string; api: string; code: string }[] = 
   { label: 'Deutsch', api: 'German', code: 'DE' },
   { label: 'हिन्दी', api: 'Hindi', code: 'HI' },
 ];
-
-export function languageLabel(api: string): string {
-  return LANGUAGE_OPTIONS.find(l => l.api === api)?.label ?? api;
-}
