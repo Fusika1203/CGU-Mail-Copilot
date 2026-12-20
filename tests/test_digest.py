@@ -366,6 +366,18 @@ def test_endpoint_timeout_raises_504():
         assert e.status_code == 504
 
 
+def test_without_a_key_the_digest_says_where_to_add_it():
+    original = digest_mod.cgu_api_key
+    digest_mod.cgu_api_key = lambda: ""
+    try:
+        _with_temp_db_and_client("error", [_summary("High")], lambda: digest_mod.generate_digest(_req()))
+        raise AssertionError("expected HTTPException")
+    except HTTPException as e:
+        assert e.status_code == 503 and "Settings > Connection" in e.detail
+    finally:
+        digest_mod.cgu_api_key = original
+
+
 def test_endpoint_api_error_raises_502():
     try:
         _with_temp_db_and_client("error", [_summary("High")],

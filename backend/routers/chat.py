@@ -9,7 +9,7 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
-from backend.deps import DB_PATH, db_connection, db_rows_to_summaries, extract_field, get_llm_client
+from backend.deps import DB_PATH, NO_KEY_MESSAGE, cgu_api_key, db_connection, db_rows_to_summaries, extract_field, get_llm_client
 from backend.schemas import ChatRequest, ChatResponse, RetrievalMatch
 from backend.services.citations import NO_ANSWER, cited_ids, complete_with_citations, is_no_answer
 from backend.services.deadline_tracking import annotate_deadline_updates, deadline_update_note
@@ -295,6 +295,8 @@ Answer requirements:
             (time.perf_counter() - llm_started) * 1000,
         )
     except Exception as exc:
+        if not cgu_api_key():
+            raise HTTPException(status_code=503, detail=NO_KEY_MESSAGE) from exc
         if _is_timeout_error(exc):
             logger.warning("chat_llm_timeout query_hash=%s", query_hash, exc_info=True)
             raise HTTPException(status_code=504, detail="CGU AIR timed out while answering. Please retry.") from exc

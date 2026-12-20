@@ -186,7 +186,7 @@ export default function InboxPage({
           <Inbox size={28} aria-hidden="true" />
           <h1 className="surface-title" style={{ fontSize: 18, marginTop: 10 }}>No saved emails yet</h1>
           <p className="surface-note" style={{ maxWidth: '58ch' }}>
-            Fetch mail from Outlook on Windows or Apple Mail on a Mac, or load the 12 demo emails with <code>python scripts/seed_demo_db.py</code> and reload this page.
+            Fetch your university emails to start using CGU Mail Copilot. It reads them from classic Outlook on Windows or Apple Mail on a Mac, and needs your CGU AIR key in Settings &gt; Connection.
           </p>
           <button type="button" className="btn btn-primary" style={{ marginTop: 16 }} onClick={onGoToFetch}>
             <CloudDownload size={16} aria-hidden="true" /> Fetch mail
