@@ -62,7 +62,6 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
     Emits FetchLogEvent dicts into the async queue; puts None as the sentinel when done.
     """
     on_windows = sys.platform == "win32"
-    source = "Outlook" if on_windows else "Apple Mail"
 
     def emit(type_: str, message: str, progress: int | None = None) -> None:
         loop.call_soon_threadsafe(queue.put_nowait, {"type": type_, "message": message, "progress": progress})
@@ -90,7 +89,7 @@ def _fetch_new_mail(req: FetchRequest, loop: asyncio.AbstractEventLoop, queue: "
         )
         from utils import clean_text, get_attachment_names
 
-        _, get_mail_items = _mail_source()
+        source, get_mail_items = _mail_source()
 
         import email_processor
 
