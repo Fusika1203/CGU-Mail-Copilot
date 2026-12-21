@@ -310,16 +310,6 @@ export default function PromptsSection({ draft, defaults, meta, apiKeyConfigured
           </details>
         ) : editor}
 
-        {isSummary && (
-          <details className="settings-details">
-            <summary><Lock size={13} aria-hidden="true" /> Locked parts the app adds after your text</summary>
-            <p style={{ fontSize: 12, color: C.muted, margin: '8px 0', lineHeight: 1.55 }}>
-              The inbox reads each line of the output format below, so it cannot be edited here.
-            </p>
-            <pre className="settings-pre">{meta.locked_safety_rule}{'\n\n'}{meta.locked_output_contract}</pre>
-          </details>
-        )}
-
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16 }}>
           <Button onClick={() => void runPreview()} disabled={previewLoading}>
             {previewLoading ? <Loader2 size={14} className="settings-spin" aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
