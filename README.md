@@ -21,6 +21,13 @@ CGU Mail Copilot/
 
 ## Install
 
+**Get the code:** clone the repository, or click **Code > Download ZIP** on GitHub and unzip it.
+
+```powershell
+git clone https://github.com/Fusika1203/CGU-Mail-Copilot.git
+cd CGU-Mail-Copilot
+```
+
 **Windows:** double-click `setup.bat`. It checks for Python 3.11+ and Node.js 20.19+ (and offers to install them with `winget` if they are missing), creates `.venv`, installs the Python and frontend packages, and can start the app at the end. Run it again at any time: it only adds what is missing. After that, start the app with `start-mail-copilot.bat` and add your CGU AIR key in **Settings > Connection** (see below).
 
 To fetch real mail you also need classic Outlook on Windows (the new Outlook has no COM interface) or Apple Mail on a Mac.
@@ -111,4 +118,8 @@ cd frontend; npx tsc -b; npx eslint src
 ```
 
 None of them call CGU AIR or touch `data/`.
+
+## License
+
+Our code is released under the [MIT License](LICENSE). The libraries it uses keep their own licenses. In particular, PyMuPDF, which reads the PDF attachments, is licensed under AGPL-3.0 or a commercial license, so check its terms before you distribute the app or offer it as a service.
 

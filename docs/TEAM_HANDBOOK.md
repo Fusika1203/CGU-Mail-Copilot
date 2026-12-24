@@ -1,8 +1,10 @@
 # CGU Mail Copilot: Team Handbook
 
+> **Note for readers outside the team:** these are our working notes from December 2026, kept as a record of the project. Some parts are out of date: branches marked "not merged yet" are now in `main`, and some open items are done. For the current app, read the [README](../README.md).
+
 For HengB, Fusika, Por, and the AI agents that help us.
 
-This handbook explains what we promised, what the app does today, what needs work, and how to find your way in the code. It describes `main` at commit `74fcc28` (after pull request #20) on 13 December 2026. Line numbers belong to `74fcc28`. If a line has moved, search for the function name. This is a working document for the rest of the course: we delete it when the project is finished.
+This handbook explains what we promised, what the app does today, what needs work, and how to find your way in the code. It describes `main` at commit `74fcc28` (after pull request #20) on 13 December 2026. Line numbers belong to `74fcc28`. If a line has moved, search for the function name.
 
 **How to read it**
 
